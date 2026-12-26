@@ -1,0 +1,45 @@
+{
+  "name": "sandbox",
+  "version": "0.0.1",
+  "main": "src/Main.mad",
+  "importAliases": {
+    ".": "src"
+  },
+  "dependencies": [
+    {
+      "description": "Study",
+      "url": "https://github.com/brekk/study/archive/refs/tags/v0.2.3.zip",
+      "minVersion": "0.2.3"
+    },
+    {
+      "description": "origami",
+      "url": "https://github.com/brekk/origami/archive/refs/tags/v0.1.1.zip",
+      "minVersion": "0.1.1"
+    },
+    {
+      "description": "shroud",
+      "url": "https://github.com/brekk/shroud/archive/refs/tags/v3.0.1.zip",
+      "minVersion": "3.0.1"
+    },
+    {
+      "description": "ensign",
+      "url": "https://github.com/brekk/ensign/archive/refs/tags/v0.2.1.zip",
+      "minVersion": "0.2.1"
+    },
+    {
+      "description": "mad-at-json",
+      "url": "https://github.com/brekk/mad-at-json/archive/refs/tags/v0.8.2.zip",
+      "minVersion": "0.8.2"
+    },
+    {
+      "description": "whim",
+      "url": "https://github.com/brekk/whim/archive/refs/tags/v3.0.5.zip",
+      "minVersion": "3.0.5"
+    },
+    {
+      "description": "might",
+      "url": "https://github.com/brekk/might/archive/refs/tags/v1.1.2.zip",
+      "minVersion": "1.1.2"
+    }
+  ]
+}

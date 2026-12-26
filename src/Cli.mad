@@ -1,0 +1,201 @@
+import Dict from "Dictionary"
+import Either from "Either"
+import File from "File"
+import Path from "FilePath"
+import Fn from "Function"
+import IO from "IO"
+import {} from "Json"
+import List from "List"
+import Maybe from "Maybe"
+import { Just, Nothing } from "Maybe"
+import String from "String"
+import Wish from "Wish"
+
+import Declaration from "ensign/Declared"
+import Declared from "ensign/Declared/Flags"
+import EPrint from "ensign/Declared/Print"
+import Flags from "ensign/Flags"
+import MadlibJson from "mad-at-json/MadlibDotJson"
+import Version from "mad-at-json/Version"
+import VersionLock from "mad-at-json/VersionDotLock"
+import Shroud from "shroud"
+
+import Log from "@/Log"
+import { VERSION } from "@/Version"
+
+
+
+EOL :: String
+EOL = "\n"
+CC = {
+  help: "help",
+  color: "color",
+  version: "version",
+  jsonIn: "jsonIn",
+  jsonOut: "jsonOut",
+  cwd: "cwd",
+  source: "source",
+  madlibJson: "madlibJson",
+  record: "record",
+  expression: "expression",
+}
+export FLAGS = [
+  Declared.flagBoolean(CC.help, ["h"], "This text you're reading!"),
+  Declared.flagBoolean(CC.color, ["K"], "Control whether color is active"),
+  Declared.flagBoolean(CC.version, ["v"], "Print the current version of `sandbox`"),
+  Declared.flagBoolean(CC.jsonIn, ["i"], "Assume JSON input. Might need a schema?"),
+  Declared.flagBoolean(CC.jsonOut, ["o"], "Assume JSON output."),
+  Declared.flagString(CC.cwd, ["c"], "Set the current working directory"),
+  Declared.flagString(
+    CC.madlibJson,
+    ["m"],
+    "Set the madlib.json path (default: `./madlib.json`). Relative to `cwd`",
+  ),
+  Declared.flagString(CC.source, ["s"], "Add a source file"),
+  Declared.flagString(
+    CC.record,
+    ["r"],
+    "Instead of processing a sandbox, write it as a concrete file",
+  ),
+  Declared.flagString(
+    CC.expression,
+    ["e"],
+    "Write an expression to evaluate against the environment",
+  ),
+]
+alias SandboxState = {
+  cwd :: String,
+  expressions :: List String,
+  generateRecord :: Boolean,
+  jsonIn :: Boolean,
+  jsonOut :: Boolean,
+  madlibJsonPath :: String,
+  showHelp :: Boolean,
+  showVersion :: Boolean,
+  sources :: List String,
+  useColor :: Boolean,
+}
+DEFAULT_STATE :: SandboxState
+export DEFAULT_STATE = {
+  useColor: true,
+  cwd: ".",
+  showHelp: false,
+  showVersion: false,
+  sources: [],
+  expressions: [],
+  generateRecord: false,
+  jsonIn: false,
+  jsonOut: false,
+  madlibJsonPath: "madlib.json",
+}
+processFlagState :: SandboxState
+  -> (SandboxState -> Flags.Flag -> #[Boolean, SandboxState])
+  -> List Flags.Flag
+  -> SandboxState
+processFlagState = (state, process, flags) => {
+  walker = (done, aggState, toProcess) => if (done) {
+    aggState
+  } else {
+    where(toProcess) {
+      [] =>
+        aggState
+
+      [a, ...z] =>
+        where(process(aggState, a)) {
+          #[stop, upState] =>
+            walker(stop, upState, z)
+        }
+    }
+  }
+  return walker(false, state, flags)
+}
+parseArgs = pipe(
+  Flags.parseFlags,
+  Declaration.validate(FLAGS),
+  Either.mapLeft(EPrint.printIssues),
+)
+captureTheFlag :: SandboxState -> Flags.Flag -> #[Boolean, SandboxState]
+captureTheFlag = (state, flag) => where(flag) {
+  Flags.Flag(k, v) =>
+    if (k == "cwd") {
+      #[false, { ...state, cwd: v }]
+    } else if (k == "madlib-json") {
+      #[false, { ...state, madlibJsonPath: v }]
+    } else if (k == "source") {
+      #[false, { ...state, sources: [...state.sources, v] }]
+    } else if (k == "expression") {
+      #[false, { ...state, expressions: [...state.expressions, v] }]
+    } else {
+      #[false, state]
+    }
+
+  Flags.FlagToggle(k, v) =>
+    if (k == "help") {
+      // exclusive / short-circuiting
+      #[true, { ...state, showHelp: v }]
+    } else if (k == "color") {
+      #[false, { ...state, useColor: v }]
+    } else if (k == "version") {
+      #[false, { ...state, showVersion: v }]
+    } else if (k == "jsonIn") {
+      #[false, { ...state, jsonIn: v }]
+    } else if (k == "jsonOut") {
+      #[false, { ...state, jsonOut: v }]
+    } else {
+      #[false, state]
+    }
+
+  _ =>
+    #[false, state]
+}
+renderHelp = (useColor, flags) => {
+  fn = (useColor ? EPrint.printLegendWithColor : EPrint.printLegend)
+  return "sandbox@"
+    ++ VERSION
+    ++ "\nProcess stdin with Madlib from the command line\n\n"
+    ++ fn(flags)
+}
+relative = (cwd, x) => pipe(
+  List.append($, [cwd]),
+  Path.joinPath,
+)(x)
+badPath = (x) => Wish.mapRej(Fn.always(x))
+// runSandbox :: SandboxState -> Wish String String
+runSandbox = (conf) => do {
+  { showVersion, cwd } = conf
+  return if (showVersion) {
+    of("sandbox@" ++ VERSION)
+  } else do {
+    rel = relative(cwd)
+    madlibPath = rel(conf.madlibJsonPath)
+    madlibJson <- pipe(
+      MadlibJson.load,
+      map(Log.env.config("madlib.json")),
+      Wish.mapRej(Fn.always("Unable to read madlib.json")),
+    )(madlibPath)
+    return Wish.bad("placeholder return for now")
+  }
+}
+main = (args) => {
+  pipe(
+    List.drop(1),
+    Log.env.sandbox("args"),
+    parseArgs,
+    Log.env.sandbox("parsed"),
+    map(processFlagState(DEFAULT_STATE, captureTheFlag)),
+    Either.fromRight(DEFAULT_STATE),
+    Log.env.sandbox("config"),
+    of,
+    chain(
+      Fn.ifElse(
+        .showHelp,
+        (x) => pipe(
+          renderHelp(x.useColor),
+          Wish.good,
+        )(FLAGS),
+        runSandbox,
+      ),
+    ),
+    Wish.fulfill((bad) => { IO.pTrace("Something went wrong", bad) }, (good) => { IO.put(good) }),
+  )(args)
+}
