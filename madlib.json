@@ -13,8 +13,8 @@
     },
     {
       "description": "origami",
-      "url": "https://github.com/brekk/origami/archive/refs/tags/v0.1.1.zip",
-      "minVersion": "0.1.1"
+      "url": "https://github.com/brekk/origami/archive/refs/tags/v0.1.2.zip",
+      "minVersion": "0.1.2"
     },
     {
       "description": "shroud",
@@ -23,8 +23,8 @@
     },
     {
       "description": "ensign",
-      "url": "https://github.com/brekk/ensign/archive/refs/tags/v0.2.1.zip",
-      "minVersion": "0.2.1"
+      "url": "https://github.com/brekk/ensign/archive/refs/tags/v0.2.3.zip",
+      "minVersion": "0.2.3"
     },
     {
       "description": "mad-at-json",

@@ -11,31 +11,30 @@ repo = "local"
 hooks = [
   {
     id ="madlib-format",
-    name="madlib format",
-    entry="bash -c 'for x in \"$@\"; do madlib format -i \"$x\" --fix; done' --",
+    name="madlib-format",
+    entry="topiary format",
     language="system",
     files = "\\.mad$"
   },
+  # {
+  #   id ="madlib-format-all",
+  #   name="madlib-format-all",
+  #   entry="bash -c 'for x in \"$@\"; do topiary format $x; done' --",
+  #   language="system",
+  #   files = "\\.mad$",
+  # },
   {
     id ="madlib-readme",
-    name="madlib readme",
-    entry="pilcrow -i README.md --repo brekk/handwave --auto",
+    name="madlib-readme",
+    entry="pilcrow -i README.md --repo brekk/sandbox --auto",
     language="system",
     files = "README\\.md$|madlib\\.json$",
     verbose=true,
     pass_filenames=false
   },
   {
-    id ="version-check",
-    name="ensure project version",
-    entry="make src/Version.mad",
-    language="system",
-    files = "madlib\\.json$",
-    pass_filenames=false
-  },
-  {
     id ="madlib-test",
-    name="madlib test",
+    name="madlib-test",
     entry="madlib test",
     language="system",
     files = "\\.spec\\.mad$",

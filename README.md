@@ -3,4 +3,4 @@
 Process files against a sandboxed Madlib environment
 
 [![Madlib Project Badge](https://img.shields.io/badge/madlib-purple?logo=github&logoSize=auto)](//github.com/madlib-lang/madlib) <!-- $MADLIB.projectBadge -->
-[![sandbox v0.0.1](https://img.shields.io/badge/v0.0.1-purple?label=version)](//github.com/brekk/handwave) <!-- $MADLIB.json.version -->
+[![sandbox v0.0.1](https://img.shields.io/badge/v0.0.1-purple?label=version)](//github.com/brekk/sandbox) <!-- $MADLIB.json.version -->
