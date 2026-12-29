@@ -1,6 +1,6 @@
 BUILD_DIR := ./build
 SRC_DIR := ./src
-EXEC := locksmith
+EXEC := sandbox
 
 $(BUILD_DIR)/$(EXEC): $(SRC_DIR)/*.mad
 	mkdir -p $(dir $@)

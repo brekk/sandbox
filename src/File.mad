@@ -1,0 +1,64 @@
+import type { Error } from "File"
+
+import File from "File"
+import Wish from "Wish"
+
+import MadlibJson from "mad-at-json"
+import VersionDotLock from "mad-at-json/VersionDotLock"
+import Whim from "whim"
+import { Failure } from "whim/Failure"
+
+import Log from "@/Log"
+
+instance Breakable Error {
+  breaks = pipe(
+    show,
+    Failure(ERROR_CHANNEL, "prelude"),
+  )
+}
+export ERROR_CHANNEL = "outline:error"
+export type Problem = Problem(String, String)
+instance Breakable Problem {
+  breaks = resolver
+}
+export resolver = where {
+  Problem(file, specific) =>
+    Failure(ERROR_CHANNEL, file, specific)
+}
+
+Error = Problem("File")
+
+export readFile = (readError, path) => pipe(
+  Log.env.cli("reading path"),
+  File.read,
+  Wish.mapRej((x) => Error(readError(path, x))),
+  Whim.fromBreakableWish
+)(path)
+
+// read a file, use an async wish producer (ostensibly to parse, but y'know, do whatever you want)
+// and massage the error into a string we push into our Breakable
+readFileAs :: (String -> Wish Problem a) -> (String -> File.Error -> String) -> String -> Whim a
+export readFileAs = (processFile, readError, path) => pipe(
+  Log.env.cli("reading path"),
+  File.read,
+  Wish.mapRej((x) => Error(readError(path, x))),
+  chain(processFile),
+  Whim.fromBreakableWish,
+)(path)
+export genericLog = (p, x) => "Unable to read from " ++ p ++ " file :" ++ show(x)
+readMadlibJson :: String -> Whim a
+export readMadlibJson = readFileAs(
+  pipe(
+    MadlibJson.parse,
+    Wish.mapRej((_) => Error("Unable to parse madlib.json")),
+  ),
+  genericLog,
+)
+readVersionLock :: String -> Whim a
+export readVersionLock = readFileAs(
+  pipe(
+    VersionDotLock.parse,
+    Wish.mapRej((_) => Error("Unable to parse version.lock")),
+  ),
+  genericLog,
+)

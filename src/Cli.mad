@@ -1,7 +1,10 @@
+import type { Maybe } from "Maybe"
+
 import type { Friendly } from "ensign"
 import type { Stoppable } from "origami/Foldable"
 
 import Either from "Either"
+import File from "File"
 import Path from "FilePath"
 import Fn from "Function"
 import IO from "IO"
@@ -18,7 +21,11 @@ import Version from "mad-at-json/Version"
 import VersionLock from "mad-at-json/VersionDotLock"
 import { Continue, Stop } from "origami/Foldable"
 import Shroud from "shroud"
+import Whim from "whim"
+import { Failure } from "whim/Failure"
 
+import _File from "@/File"
+import { Problem } from "@/File"
 import Log from "@/Log"
 import { VERSION } from "@/Version"
 
@@ -33,7 +40,7 @@ CC = {
   cwd: "cwd",
   source: "source",
   madlibJson: "madlibJson",
-  record: "record",
+  save: "save",
   expression: "expression",
 }
 export FLAGS = [
@@ -50,8 +57,8 @@ export FLAGS = [
   ),
   En.flagString(CC.source, ["s"], "Add a source file"),
   En.flagString(
-    CC.record,
-    ["r"],
+    CC.save,
+    ["S"],
     "Instead of processing a sandbox, write it as a concrete file",
   ),
   En.flagString(
@@ -68,7 +75,8 @@ alias SandboxState = Friendly {
   jsonOut :: Boolean,
   madlibJsonPath :: String,
   showVersion :: Boolean,
-  sources :: List String,
+  sources :: Maybe (List String),
+  timeout :: Integer
 }
 DEFAULT_STATE :: SandboxState
 export DEFAULT_STATE = {
@@ -76,12 +84,13 @@ export DEFAULT_STATE = {
   cwd: ".",
   showHelp: false,
   showVersion: false,
-  sources: [],
+  sources: Nothing,
   expressions: [],
   generateRecord: false,
   jsonIn: false,
   jsonOut: false,
   madlibJsonPath: "madlib.json",
+  timeout: 5000
 }
 
 captureTheFlag :: SandboxState -> Flags.Flag -> Stoppable SandboxState
@@ -92,8 +101,9 @@ captureTheFlag = (state, flag) => where (flag) {
         { ...state, cwd: v }
       } else if (k == "madlib-json") {
         { ...state, madlibJsonPath: v }
-      } else if (k == "source") {
-        { ...state, sources: [...state.sources, v] }
+      } else if (k == "source") do {
+        stateSource = state.sources ?? []
+        return { ...state, sources: Just([...stateSource, v]) }
       } else if (k == "expression") {
         { ...state, expressions: [...state.expressions, v] }
       } else {
@@ -121,7 +131,7 @@ captureTheFlag = (state, flag) => where (flag) {
       )
     }
 
-  _ =>
+  Flags.InvalidFlag =>
     Stop(state)
 }
 desc = "Process stdin with Madlib from the command line"
@@ -131,22 +141,43 @@ relative = (cwd, x) => pipe(
   Path.joinPath,
 )(x)
 
-badPath = (x) => Wish.mapRej(Fn.always(x))
+failPath = Failure("sandbox", "Cli")
 
-runSandbox :: SandboxState -> Wish String String
+getStdin = (limit, fPath) => pipe(
+  Whim.fromWish(pipe(show, fPath)),
+  Whim.withTimeout(limit)
+)(IO.get)
+
+runSandbox :: SandboxState -> Whim String
 runSandbox = (conf) => do {
-  { showVersion, cwd } = conf
+  { showVersion, cwd, timeout, sources: srcs } = conf
   return if (showVersion) {
-    Wish.good("sandbox@" ++ VERSION)
+    Whim.good("sandbox@" ++ VERSION)
   } else do {
+    sources = srcs ?? []
+    Log.env.config("SOURCES?", sources)
     rel = relative(cwd)
     madlibPath = rel(conf.madlibJsonPath)
     madlibJson <- pipe(
       MadlibJson.load,
+      Whim.fromWish(failPath),
       map(Log.env.config("madlib.json")),
-      Wish.mapRej(Fn.always("Unable to read madlib.json")),
     )(madlibPath)
-    return Wish.bad("placeholder return for now")
+    stdin <- List.isEmpty(sources)
+      ? pipe(
+        getStdin(timeout),
+        map(Log.env.io("stdin")),
+        map(of)
+      )(failPath)
+      : pipe(
+        map(rel),
+        map(
+          _File.readFile(_File.genericLog)
+        ),
+        Whim.parallel,
+        map(Log.env.io("sources")),
+      )(sources)
+    return Whim.bad(failPath("placeholder return for now"))
   }
 }
 main = (args) => {
@@ -156,11 +187,11 @@ main = (args) => {
     En.build(cli, captureTheFlag),
     Log.env.sandbox("config"),
     where {
-      Either.Left(b) => Wish.bad(b)
+      Either.Left(b) => Whim.bad(failPath(b))
       Either.Right(conf) => runSandbox(conf)
     },
-    Wish.fulfill(
-      (x) => { IO.putLine(x) },
+    Whim.fulfill(
+      (f) => { IO.putLine(show(f)) },
       (y) => { IO.pTrace("GOOD", y) },
     )
   )(args)

@@ -9,14 +9,13 @@ sandbox
 - expression
 - record
 - config
+- io
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 */
 
 import Party from "PartyBus"
 import PartyJson from "PartyBus/Json"
-
-
 
 export tags = {
   sandbox: Party.tag("sandbox"),
@@ -25,6 +24,7 @@ export tags = {
   expression: Party.tagWithScope("sandbox", ["expression"]),
   record: Party.tagWithScope("sandbox", ["record"]),
   config: Party.tagWithScope("sandbox", ["config"]),
+  io: Party.tagWithScope("sandbox", ["io"]),
 }
 export env = {
   sandbox: Party.env(tags.sandbox),
@@ -33,6 +33,7 @@ export env = {
   expression: Party.env(tags.expression),
   record: Party.env(tags.record),
   config: Party.env(tags.config),
+  io: Party.env(tags.io),
 }
 export tapped = {
   sandbox: Party.tap(env.sandbox),
@@ -41,6 +42,7 @@ export tapped = {
   expression: Party.tap(env.expression),
   record: Party.tap(env.record),
   config: Party.tap(env.config),
+  io: Party.tap(env.io),
 }
 export jsonSandbox = PartyJson.env(tags.sandbox)
 export jsonCli = PartyJson.env(tags.cli)
@@ -48,3 +50,4 @@ export jsonState = PartyJson.env(tags.state)
 export jsonExpression = PartyJson.env(tags.expression)
 export jsonRecord = PartyJson.env(tags.record)
 export jsonConfig = PartyJson.env(tags.config)
+export jsonIo = PartyJson.env(tags.io)
