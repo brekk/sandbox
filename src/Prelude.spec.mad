@@ -1,0 +1,93 @@
+import { Just, Nothing } from "Maybe"
+
+import Study from "Study"
+
+import Prelude from "@/Prelude"
+Study.report(
+  Prelude.searchByField,
+  "searchByField",
+  [
+    #["badLookupBruh", []],
+    #["encode", ["Json", "Url"]],
+    #["pTrace", ["IO"]],
+    #[
+      "toList",
+      [
+        "Array",
+        "ByteArray",
+        "Dictionary",
+        "Set",
+        "Stream",
+        "String",
+      ]
+    ]
+  ]
+)
+
+Study.report(
+  Prelude.searchByConstructor,
+  "searchByConstructor",
+  [
+    #["Stream", ["Stream"]],
+    #["SChar", ["PrettyPrint"]],
+    #["badLookupSis", []],
+  ]
+)
+
+Study.report(
+  Prelude.isPreludeModule,
+  "isPreludeModule",
+  [
+    #["Stream", true],
+    #["NoStuNoStream", false],
+  ]
+)
+
+Study.report(
+  Prelude.getConstraintsForInstance,
+  "getConstraintsForInstance",
+  [
+    #["skibbodibby", []],
+    #["Applicative", ["Functor"]],
+  ]
+)
+
+Study.report(
+  Prelude.searchByInstanceMethod,
+  "searchByInstanceMethod",
+  [
+    #["skibbodibby", Nothing],
+    #[
+      "pure",
+      Just(
+        #[
+          "Applicative",
+          #[
+            ["Functor"],
+            ["ap", "pure"]
+          ]
+        ]
+      )
+    ],
+  ]
+)
+
+Study.report(
+  Prelude.getModuleForInstanceMethod,
+  "getModuleForInstanceMethod",
+  [
+    #["skibbodibby", Nothing],
+    #["pure", Just("Applicative")],
+  ]
+)
+Study.report(
+  Prelude.searchByQualified,
+  "searchByQualified",
+  [
+    #["Http.BadRequest", Just(#["Http", "constructor"])],
+    #["Http.missing", Nothing],
+    #["List.filter", Just(#["List", "field"])],
+    #["Skippy.filter", Nothing],
+    #["nipnops", Nothing],
+  ]
+)

@@ -1,0 +1,889 @@
+import Dict from "Dictionary"
+import List from "List"
+import { Just, Nothing, fromMaybe, isJust } from "Maybe"
+import String from "String"
+import Tuple from "Tuple"
+
+import {} from "origami"
+import {} from "origami/List"
+
+export PRELUDE_MODULES = (
+  [
+    "Alternative",
+    "Applicative",
+    "Array",
+    "Bifunctor",
+    "Byte",
+    "ByteArray",
+    "Char",
+    "Compare",
+    "Control",
+    "Crypto",
+    "Date",
+    "Dictionary",
+    "Directory",
+    "Either",
+    "File",
+    "FilePath",
+    "Float",
+    "Function",
+    "Functor",
+    "Http",
+    "IO",
+    "Integer",
+    "Json",
+    "List",
+    "Math",
+    "Maybe",
+    "Monad",
+    "MonadRec",
+    "Network",
+    "Number",
+    "Parse",
+    "PrettyPrint",
+    "Process",
+    "Random",
+    "Scan",
+    "Set",
+    "Short",
+    "Show",
+    "Stream",
+    "String",
+    "StringBuilder",
+    "Terminal",
+    "Test",
+    "Thread",
+    "Tuple",
+    "Url",
+    "Wish"
+  ]
+)
+export isPreludeModule = List.includes($, PRELUDE_MODULES)
+
+export INTERFACES = {{
+  // constraints, instance Fields
+  "Alternative": #[["Applicative"], ["aempty", "alt"]],
+  "Applicative": #[["Functor"], ["ap", "pure"]],
+  "Bifunctor": #[[], ["bimap", "mapFirst", "mapSecond"]],
+  "Functor": #[[], ["map"]],
+  "Json": #[[], ["fromJson", "toJson"]],
+  "Monad": #[["Applicative"], ["of", "chain"]],
+  "MonadRec": #[[], ["tailRecM"]],
+  "Scan": #[[], ["scan"]]
+}}
+
+getConstraintsForInstance :: String -> List String
+export getConstraintsForInstance = (x) => pipe(
+  Dict.get(x),
+  map(Tuple.fst),
+  fromMaybe([])
+)(INTERFACES)
+
+export searchByInstanceMethod = (y) => pipe(
+  Dict.toList,
+  List.find((#[k, #[vv, yy]]) => List.includes(y, yy))
+)(INTERFACES)
+
+export getModuleForInstanceMethod = pipe(
+  searchByInstanceMethod,
+  map(Tuple.fst),
+)
+
+conArchive = [
+  "AddressAlreadyInUse",
+  "ArgumentListTooLong",
+  "PermissionDenied",
+  "UnknownError",
+]
+conCompare = ["EQ", "LT", "GT"]
+conDate = [
+  "DateTime",
+  "LocalDateTime",
+  "Millisecond",
+  "Second",
+  "Minute",
+  "Hour",
+  "Day",
+  "Month",
+  "Year"
+]
+conDirectory = conArchive
+conFile = conArchive
+conEither = ["Left", "Right"]
+conHttp = [
+  "BadRequest",
+  "Unauthorized",
+  "PaymentRequired",
+  "NotFound",
+  "OK",
+]
+conIO = [
+  "AddressAlreadyInUse",
+  "ArgumentListToLong",
+  "PermissionDenied",
+  "UnknownError",
+  "GeneralError",
+]
+conMaybe = ["Just", "Nothing"]
+conParse = [
+  "Error",
+  "Location",
+  "Parser"
+]
+conPrettyPrint = [
+  "EmptyDoc",
+  "CharDoc",
+  "TextDoc",
+  "LineDoc",
+  "CatDoc",
+  "NestDoc",
+  "UnionDoc",
+  "ColumnDoc",
+  "NestingDoc",
+  "SEmpty",
+  "SChar",
+  "SText",
+  "SLine"
+]
+conSet = ["Set"]
+conStream = [
+  "Stream",
+  "Data",
+  "Talkback",
+  "Error",
+  "NoMessage"
+]
+conStringBuilder = [
+  "StringBuilder"
+]
+export CONSTRUCTORS = {{
+  "Archive": conArchive,
+  "Compare": conCompare,
+  "Date": conDate,
+  "Directory": conDirectory,
+  "Either": conEither,
+  "File": conFile,
+  "Http": conHttp,
+  "IO": conIO,
+  "Maybe": conMaybe,
+  "Parse": conParse,
+  "PrettyPrint": conPrettyPrint,
+  "Set": conSet,
+  "Stream": conStream,
+  "StringBuilder": conStringBuilder
+}}
+
+export searchBy = (xy, con) => pipe(
+  Dict.toList,
+  List.filter((#[_, v]) => List.includes(con, v)),
+  map(Tuple.fst),
+)(xy)
+
+export searchByConstructor = searchBy(CONSTRUCTORS)
+
+refApplicative = [
+  "apL",
+  "liftA2",
+  "liftA3"
+]
+
+refArray = [
+  "init",
+  "fromList",
+  "toList",
+  "length",
+  "concat",
+  "weld",
+  "push",
+  "remove",
+  "unsafeAt",
+  "unsafeSet",
+  "at",
+  "set",
+  "filter",
+  "reduce",
+  "forEach",
+  "slice",
+  "range"
+]
+refArchive = [
+  "zip",
+  "unzip"
+]
+refByte = [
+  "toInteger",
+  "toShort",
+  "toFloat",
+  "fromInteger",
+  "fromShort",
+  "fromFloat"
+]
+refByteArray = [
+  "init",
+  "unsafeAt",
+  "unsafeSet",
+  "fromList",
+  "toList",
+  "fromString",
+  "toString",
+  "concat",
+  "weld",
+  "push",
+  "mapBytes",
+  "filter",
+  "reduce",
+  "length",
+  "empty",
+  "at",
+  "set",
+  "slice"
+]
+refChar = [
+  "toShort",
+  "fromShort",
+  "isDigit",
+  "isLetter",
+  "toUpper",
+  "toLower"
+]
+refCompare = ["eq", "notEq", "gt", "ge", "lt", "le"]
+refDate = [
+  "add",
+  "addDays",
+  "addHours",
+  "addMilliseconds",
+  "addMinutes",
+  "addMonths",
+  "addSeconds",
+  "addYears",
+  "fromDateInfo",
+  "getTimestamp",
+  "now",
+  "toDateInfo",
+  "toISOString"
+]
+refDictionary = [
+  "mapM",
+  "mapWithKey",
+  "filter",
+  "filterWithKey",
+  "fromList",
+  "toList",
+  "reduceLeft",
+  "reduce",
+  "reduceRight",
+  "get",
+  "includes",
+  "insert",
+  "empty",
+  "keys",
+  "values",
+  "length",
+  "isEmpty",
+  "singleton",
+  "merge",
+  "intersect",
+  "diff",
+  "update",
+  "remove"
+]
+refControl = ["loop", "maybeLoop"]
+refCrypto = ["md5", "sha256"]
+refDirectory = [
+  "DEFAULT_CREATE_OPTIONS",
+  "DEFAULT_REMOVE_OPTIONS",
+  "DEFAULT_COPY_OPTIONS",
+  "read",
+  "create",
+  "remove",
+  "copy",
+  "rename",
+  "read",
+  "create",
+  "remove",
+  "copy",
+  "rename"
+]
+refEither = [
+  "mapRight",
+  "mapLeft",
+  "isLeft",
+  "isRight",
+  "fromRight",
+]
+refFile = [
+  "exists",
+  "read",
+  "readBytes",
+  "write",
+  "writeBytes",
+]
+refFilePath = [
+  "canonicalizePath",
+  "dropPathSegments",
+  "dropTrailingPathSeparator",
+  "isRootPathOf",
+  "joinPath",
+  "parentPath",
+  "splitPath",
+  "takeExtension",
+  "takeFileName",
+]
+refFloat = [
+  "fromByte",
+  "fromInteger",
+  "fromShort",
+  "toByte",
+  "toInteger",
+  "toShort",
+]
+refFunction = [
+  "tailRec",
+  "complement",
+  "always",
+  "identity",
+  "equals",
+  "notEquals",
+  "ifElse",
+  "when",
+  "unless",
+  "not",
+  "noop",
+  "flip",
+  "either",
+  "neither",
+  "both",
+  "notBoth",
+  "xEither",
+  "xNeither",
+]
+refFunctor = [
+  "mapL"
+]
+refHttp = [
+  "_requestBytes",
+  "delete",
+  "deleteBytes",
+  "deleteBytesWithHeaders",
+  "deleteWithHeaders",
+  "get",
+  "getBytes",
+  "getBytesWithHeaders",
+  "getBytesWithProgress",
+  "getHeader",
+  "getWithHeaders",
+  "methodStr",
+  "post",
+  "postBytes",
+  "postBytesWithHeaders",
+  "postWithHeaders",
+  "put",
+  "putBytes",
+  "putBytesWithHeaders",
+  "putWithHeaders",
+  "request",
+  "requestBytes",
+  "requestBytesWithProgress",
+]
+refInteger = [
+  "fromByte",
+  "fromFloat",
+  "fromShort",
+  "toByte",
+  "toFloat",
+  "toShort",
+]
+refIO = [
+  "cLog",
+  "cTrace",
+  "colortrace",
+  "err",
+  "errLine",
+  "get",
+  "getLine",
+  "green",
+  "grey",
+  "log",
+  "newLine",
+  "pLog",
+  "pTrace",
+  "put",
+  "putLine",
+  "putLineAndPass",
+  "red",
+  "trace",
+  "traceStr",
+  "yellow",
+  "printColorPalette",
+]
+refJson = [
+  "encode",
+  "decode",
+]
+refList = [
+  "all",
+  "any",
+  "append",
+  "concat",
+  "contains",
+  "cut",
+  "difference",
+  "drop",
+  "dropLast",
+  "dropWhile",
+  "endsWith",
+  "filter",
+  "find",
+  "first",
+  "flatten",
+  "forEach",
+  "groupBy",
+  "includes",
+  "init",
+  "intercalate",
+  "intersperse",
+  "intersperseWithIndex",
+  "isEmpty",
+  "last",
+  "length",
+  "mapM",
+  "mapMaybe",
+  "mapWithIndex",
+  "nth",
+  "range",
+  "reduce",
+  "reduceLeft",
+  "reduceM",
+  "reduceRight",
+  "reject",
+  "repeat",
+  "repeatWith",
+  "reverse",
+  "set",
+  "setMaybe",
+  "singleton",
+  "slice",
+  "sort",
+  "sortAsc",
+  "sortBy",
+  "sortDesc",
+  "startsWith",
+  "symmetricDifference",
+  "tail",
+  "tails",
+  "take",
+  "takeLast",
+  "takeWhile",
+  "uniqueBy",
+  "upsertWith",
+  "zip",
+]
+refMadlib = [
+  "prettyPrintType",
+  "printType",
+  "TVar",
+  "TCon",
+  "TApp",
+  "TRecord",
+  "NoBase",
+  "Base",
+  "Star",
+  "Kfun",
+]
+refMath = [
+  "abs",
+  "add",
+  "atan",
+  "atan2",
+  "ceil",
+  "cos",
+  "divide",
+  "floor",
+  "max",
+  "min",
+  "mod",
+  "multiply",
+  "pow",
+  "random",
+  "round",
+  "sin",
+  "sqrt",
+  "square",
+  "substract",
+  "tan",
+]
+refMaybe = [
+  "fromMaybe",
+  "isJust",
+]
+refMonad = [
+  "chain2",
+  "andDo"
+]
+refNetwork = [
+  "getInterfaces",
+  "getNetworkInfo",
+  "getIpAddressesInRange",
+]
+refParse = [
+  "anyChar",
+  "char",
+  "choice",
+  "digit",
+  "eof",
+  "fail",
+  "infixLeft",
+  "infixRight",
+  "lazy",
+  "letter",
+  "letters",
+  "location",
+  "lookAhead",
+  "many",
+  "manyTill",
+  "maybeSepBy",
+  "notChar",
+  "notOneOf",
+  "oneOf",
+  "postfix",
+  "prattExpression",
+  "prefix",
+  "runParser",
+  "satisfy",
+  "sepBy",
+  "some",
+  "someTill",
+  "spaces",
+  "string",
+  "symbol",
+  "takeWhile",
+  "token",
+]
+refPrettyPrint = [
+  "beside",
+  "braces",
+  "brackets",
+  "char",
+  "colon",
+  "column",
+  "comma",
+  "dot",
+  "empty",
+  "enclose",
+  "flatten",
+  "group",
+  "hcat",
+  "lbrace",
+  "lbracket",
+  "line",
+  "linebreak",
+  "nest",
+  "nesting",
+  "prettyPrint",
+  "quote",
+  "quotes",
+  "rbrace",
+  "rbracket",
+  "renderPretty",
+  "sepBy",
+  "softbreak",
+  "softline",
+  "space",
+  "text",
+  "textWithLength",
+]
+refProcess = [
+  "Argv",
+  "DEFAULT_COMMAND_OPTIONS",
+  "Env",
+  "exec",
+  "exit",
+  "getCurrentWorkingDirectory",
+  "getEnv",
+  "getExecutablePath",
+  "onExit",
+]
+refRandom = [
+  "generateFromSeed",
+  "generate",
+  "generateFromString",
+  "float",
+  "integer",
+  "pick",
+  "shuffle",
+  "boolean",
+]
+refSet = [
+  "diff",
+  "empty",
+  "filter",
+  "fromList",
+  "includes",
+  "insert",
+  "intersect",
+  "length",
+  "mapM",
+  "merge",
+  "reduce",
+  "reduceLeft",
+  "reduceRight",
+  "remove",
+  "singleton",
+  "toList",
+]
+refShort = [
+  "fromByte",
+  "fromFloat",
+  "fromInteger",
+  "toByte",
+  "toFloat",
+  "toInteger",
+]
+refShow = [
+  "pShow",
+  "cShow",
+]
+refStream = [
+  "interval",
+  "range",
+  "toList",
+  "forEach",
+  "take",
+  "fromList",
+  "good",
+  "bad",
+  "mergeMap",
+  "filter",
+  "subscribe",
+  "fromWish",
+  "concatMap",
+  "chainRej",
+  "retry",
+  "merge",
+  "mergeN",
+  "concat",
+  "reduce",
+]
+refString = [
+  "appendChar",
+  "byteCharAt",
+  "byteCharWidth",
+  "byteLength",
+  "byteStartsWith",
+  "charAt",
+  "contains",
+  "drop",
+  "dropLast",
+  "dropWhile",
+  "endsWith",
+  "filterChars",
+  "firstChar",
+  "fromList",
+  "includes",
+  "isEmpty",
+  "join",
+  "lastChar",
+  "length",
+  "lines",
+  "mapChars",
+  "match",
+  "padEnd",
+  "padStart",
+  "prependChar",
+  "reduceChars",
+  "repeat",
+  "replace",
+  "reverse",
+  "singleton",
+  "slice",
+  "split",
+  "startsWith",
+  "take",
+  "takeLast",
+  "takeWhile",
+  "toList",
+  "toLower",
+  "toUpper",
+  "trim",
+  "trimEnd",
+  "trimStart",
+  "unlines",
+  "unwords",
+  "words",
+]
+refStringBuilder = [
+  "new",
+  "ofString",
+  "withCapacity",
+  "append",
+  "appendChar",
+  "appendLine",
+  "prepend",
+  "prependChar",
+  "insert",
+  "deleteRange",
+  "replace",
+  "reverse",
+  "clear",
+  "toString",
+  "length",
+  "isEmpty",
+  "new",
+  "ofString",
+  "withCapacity",
+  "append",
+  "appendChar",
+  "appendLine",
+  "prepend",
+  "prependChar",
+  "insert",
+  "deleteRange",
+  "replace",
+  "reverse",
+  "clear",
+  "toString",
+  "length",
+  "isEmpty",
+  "appendMany",
+]
+refTerminal = [
+  "_onWindowResized",
+  "ansi",
+  "ansiColor",
+  "clearKeyPressedHandler",
+  "clearLine",
+  "clearToEndOfScreen",
+  "clearWindowResizeHandler",
+  "dark",
+  "disableTTYRawMode",
+  "enableTTYRawMode",
+  "getTTYMode",
+  "getWindowSize",
+  "hideCursor",
+  "isTTY",
+  "light",
+  "moveCursorUp",
+  "onKeyPressed",
+  "onWindowResized",
+  "showCursor",
+  "text",
+]
+refTest = [
+  "assertEquals",
+  "test",
+  "runAllTestSuites",
+]
+refThread = [
+  "create",
+  "createLock",
+  "createMutex",
+  "mutexLock",
+  "mutexUnlock",
+  "readLock",
+  "readUnlock",
+  "writeLock",
+  "writeUnlock",
+]
+refTuple = [
+  "fst",
+  "snd"
+]
+refUrl = [
+  "encode",
+  "decode"
+]
+refWish = [
+  "after",
+  "bad",
+  "bichain",
+  "chainManyN",
+  "chainRej",
+  "discardError",
+  "fulfill",
+  "good",
+  "mapRej",
+  "parallel",
+  "parallelN",
+  "race",
+  "raceN",
+  "withRej",
+  "withTimeout",
+]
+export FIELDS = {{
+  "Applicative": refApplicative,
+  "Array": refArray,
+  "Archive": refArchive,
+  "Byte": refByte,
+  "ByteArray": refByteArray,
+  "Char": refChar,
+  "Compare": refCompare,
+  "Control": refControl,
+  "Crypto": refCrypto,
+  "Date": refDate,
+  "Dictionary": refDictionary,
+  "Directory": refDirectory,
+  "Either": refEither,
+  "File": refFile,
+  "FilePath": refFilePath,
+  "Float": refFloat,
+  "Function": refFunction,
+  "Functor": refFunctor,
+  "Http": refHttp,
+  "Integer": refInteger,
+  "IO": refIO,
+  "Json": refJson,
+  "List": refList,
+  "Madlib": refMadlib,
+  "Math": refMath,
+  "Maybe": refMaybe,
+  "Monad": refMonad,
+  "Network": refNetwork,
+  "Parse": refParse,
+  "PrettyPrint": refPrettyPrint,
+  "Process": refProcess,
+  "Random": refRandom,
+  "Set": refSet,
+  "Short": refShort,
+  "Show": refShow,
+  "Stream": refStream,
+  "String": refString,
+  "StringBuilder": refStringBuilder,
+  "Terminal": refTerminal,
+  "Test": refTest,
+  "Thread": refThread,
+  "Tuple": refTuple,
+  "Url": refUrl,
+  "Wish": refWish
+}}
+
+export searchByField = searchBy(FIELDS)
+
+export searchByQualified = pipe(
+  String.split("."),
+  where {
+    [q, m] => do {
+      qualified = isPreludeModule(q)
+      return if (qualified) do {
+        fieldMatch = searchByField(m)
+        conMatch = searchByConstructor(m)
+        someField = !List.isEmpty(fieldMatch)
+        someCon = !List.isEmpty(conMatch)
+        return if (someField || someCon) {
+          Just(
+            #[
+              q,
+              someField
+                ? "field"
+                : "constructor"
+            ]
+          )
+        } else {
+          Nothing
+        }
+      } else {
+        Nothing
+      }
+    }
+    _ => Nothing
+  }
+)

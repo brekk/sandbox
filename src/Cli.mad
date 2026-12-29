@@ -29,8 +29,8 @@ import { Problem } from "@/File"
 import Log from "@/Log"
 import { VERSION } from "@/Version"
 
-EOL :: String
-EOL = "\n"
+NEWLINE :: String
+NEWLINE = "\n"
 CC = {
   help: "help",
   color: "color",
@@ -61,7 +61,7 @@ export FLAGS = [
     ["S"],
     "Instead of processing a sandbox, write it as a concrete file",
   ),
-  En.flagString(
+  En.flagRaw(
     CC.expression,
     ["e"],
     "Write an expression to evaluate against the environment",
@@ -69,7 +69,7 @@ export FLAGS = [
 ]
 alias SandboxState = Friendly {
   cwd :: String,
-  expressions :: List String,
+  expressions :: Maybe (List String),
   generateRecord :: Boolean,
   jsonIn :: Boolean,
   jsonOut :: Boolean,
@@ -85,7 +85,7 @@ export DEFAULT_STATE = {
   showHelp: false,
   showVersion: false,
   sources: Nothing,
-  expressions: [],
+  expressions: Nothing,
   generateRecord: false,
   jsonIn: false,
   jsonOut: false,
@@ -105,7 +105,8 @@ captureTheFlag = (state, flag) => where (flag) {
         stateSource = state.sources ?? []
         return { ...state, sources: Just([...stateSource, v]) }
       } else if (k == "expression") {
-        { ...state, expressions: [...state.expressions, v] }
+        xps = state.expressions ?? []
+        { ...state, expressions: Just([...xps, v]) }
       } else {
         state
       }
@@ -135,7 +136,8 @@ captureTheFlag = (state, flag) => where (flag) {
     Stop(state)
 }
 desc = "Process stdin with Madlib from the command line"
-cli = En.Ensign("sandbox@" ++ VERSION, desc, FLAGS, DEFAULT_STATE)
+SANDO_VERSION = "sandbox@" ++ VERSION
+cli = En.Ensign(SANDO_VERSION, desc, FLAGS, DEFAULT_STATE)
 relative = (cwd, x) => pipe(
   List.append($, [cwd]),
   Path.joinPath,
@@ -148,36 +150,79 @@ getStdin = (limit, fPath) => pipe(
   Whim.withTimeout(limit)
 )(IO.get)
 
+parseExpressions :: List String -> Whim (List (List String))
+parseExpressions = pipe(
+  map(
+    pipe(
+      String.replace(`[\\|\\(\\),]`, " "),
+      String.split(" "),
+      List.reject(String.isEmpty),
+      List.reject(Fn.both(String.startsWith(`"`), String.endsWith(`"`))),
+      // String.replace(`"\.*"`, "$1"),
+      // String.replace(`'\.*'`, "$1"),
+      Whim.good
+    )
+  ),
+  Whim.parallel,
+)
+
+renderExpressions = pipe(
+  Log.env.expression("step 1"),
+  String.replace(`\\s\\|\\s`, ", "),
+  Log.env.expression("step 2"),
+  mappend("pipe("),
+  Log.env.expression("step 3"),
+  mappend($, ")"),
+  Log.env.expression("step 4"),
+)
+
 runSandbox :: SandboxState -> Whim String
 runSandbox = (conf) => do {
-  { showVersion, cwd, timeout, sources: srcs } = conf
+  { showVersion, cwd, timeout, expressions, sources: srcs } = conf
   return if (showVersion) {
-    Whim.good("sandbox@" ++ VERSION)
+    Whim.good(SANDO_VERSION)
   } else do {
-    sources = srcs ?? []
-    Log.env.config("SOURCES?", sources)
+
+    Log.env.config("cwd", cwd)
     rel = relative(cwd)
+    sources = srcs ?? []
+    exps = expressions ?? []
+
+    // read relative to our cwd
     madlibPath = rel(conf.madlibJsonPath)
+
     madlibJson <- pipe(
       MadlibJson.load,
       Whim.fromWish(failPath),
       map(Log.env.config("madlib.json")),
     )(madlibPath)
-    stdin <- List.isEmpty(sources)
+
+    parsed <- parseExpressions(exps)
+    rendered = map(renderExpressions)(exps)
+    Log.env.io("PARSED", parsed)
+    Log.env.io("RENDERED", rendered)
+
+    sourcesOrStdin <- List.isEmpty(sources)
       ? pipe(
         getStdin(timeout),
-        map(Log.env.io("stdin")),
-        map(of)
+        map(
+          pipe(
+            Log.env.io("stdin"),
+            of
+          )
+        ),
       )(failPath)
       : pipe(
-        map(rel),
         map(
-          _File.readFile(_File.genericLog)
+          pipe(
+            rel,
+            _File.readFile(_File.genericLog)
+          )
         ),
         Whim.parallel,
         map(Log.env.io("sources")),
       )(sources)
-    return Whim.bad(failPath("placeholder return for now"))
+    return Whim.good(String.join(NEWLINE, sourcesOrStdin))
   }
 }
 main = (args) => {
