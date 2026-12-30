@@ -268,7 +268,7 @@ runSandbox = (conf) => do {
     sandboxDir = rel(".sandbox")
     sandboxPath = Path.joinPath([sandboxDir, "sandbox-" ++ hash ++ ".mad"])
     _ <- _Dir.create(sandboxDir)
-    _ <- _File.write(sandboxPath, body)
+    _ <- _File.write(sandboxPath, Template.printHeader(hash) ++ "\n" ++ body)
     runTheSandbox = pipe(
       Shroud.cover("madlib"),
       map(.stdout),
