@@ -6,7 +6,7 @@ import Sandbox from "@/Sandbox"
 import { ConstructorKind, FieldKind, Local, Segment, Standard, Statement, UnknownKind } from "@/Sandbox"
 
 Study.report(
-  Sandbox.infer,
+  Sandbox.inferWithEnvironment([]),
   "infer",
   [
     #[
@@ -57,7 +57,7 @@ Study.report(
 )
 
 Study.report(
-  Sandbox.processStatement,
+  Sandbox.processStatementVanilla,
   "processStatement",
   [
     #[

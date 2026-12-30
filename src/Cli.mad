@@ -27,6 +27,7 @@ import { Failure } from "whim/Failure"
 import _File from "@/File"
 import { Problem } from "@/File"
 import Log from "@/Log"
+import Sandbox from "@/Sandbox"
 import { VERSION } from "@/Version"
 
 NEWLINE :: String
@@ -150,16 +151,15 @@ getStdin = (limit, fPath) => pipe(
   Whim.withTimeout(limit)
 )(IO.get)
 
-parseExpressions :: List String -> Whim (List (List String))
-parseExpressions = pipe(
+reduceExpressions :: List String -> Whim (List (List String))
+reduceExpressions = pipe(
   map(
     pipe(
       String.replace(`[\\|\\(\\),]`, " "),
       String.split(" "),
       List.reject(String.isEmpty),
       List.reject(Fn.both(String.startsWith(`"`), String.endsWith(`"`))),
-      // String.replace(`"\.*"`, "$1"),
-      // String.replace(`'\.*'`, "$1"),
+      List.reject(Fn.both(String.startsWith(`'`), String.endsWith(`'`))),
       Whim.good
     )
   ),
@@ -197,7 +197,13 @@ runSandbox = (conf) => do {
       map(Log.env.config("madlib.json")),
     )(madlibPath)
 
-    parsed <- parseExpressions(exps)
+    thirdPartyMods = []
+    parsed <- pipe(
+      reduceExpressions,
+      // map(
+      //   Sandbox.processStatementWithImports(thirdPartyMods)
+      // )
+    )(exps)
     rendered = map(renderExpressions)(exps)
     Log.env.io("PARSED", parsed)
     Log.env.io("RENDERED", rendered)
