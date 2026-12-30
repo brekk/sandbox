@@ -1,0 +1,92 @@
+import { Just, Nothing } from "Maybe"
+
+import Study from "study"
+
+import Sandbox from "@/Sandbox"
+import { ConstructorKind, FieldKind, Local, Segment, Standard, Statement, UnknownKind } from "@/Sandbox"
+
+Study.report(
+  Sandbox.infer,
+  "infer",
+  [
+    #[
+      "Http.BadRequest",
+      [
+        Segment(true, Standard, UnknownKind, "Http"),
+        Segment(false, Local, ConstructorKind, "BadRequest")
+      ]
+    ],
+    #[
+      "Http.missing",
+      [
+        Segment(true, Standard, UnknownKind, "Http"),
+        Segment(false, Local, UnknownKind, "missing")
+      ]
+    ],
+    #[
+      "List.filter",
+      [
+        Segment(true, Standard, ConstructorKind, "List"),
+        Segment(false, Local, FieldKind, "filter")
+      ]
+    ],
+    #[
+      "Skippy.filter",
+      [
+        Segment(false, Local, UnknownKind, "Skippy"),
+        Segment(false, Local, FieldKind, "filter")
+      ]
+    ],
+    #[
+      "nipnops",
+      [Segment(false, Local, UnknownKind, "nipnops")]
+    ],
+    #[
+      "filter",
+      [Segment(false, Local, FieldKind, "filter")]
+    ],
+    #[
+      "Ref.ref.List",
+      [
+        Segment(false, Local, UnknownKind, "Ref"),
+        Segment(false, Local, UnknownKind, "ref"),
+        Segment(true, Standard, ConstructorKind, "List")
+      ]
+    ],
+  ]
+)
+
+Study.report(
+  Sandbox.processStatement,
+  "processStatement",
+  [
+    #[
+      "Http.BadRequest",
+      Statement(true, Standard, [ConstructorKind], "Http.BadRequest")
+    ],
+    #[
+      "Http.missing",
+      Statement(true, Standard, [], "Http.missing")
+    ],
+    #[
+      "List.filter",
+      Statement(true, Standard, [ConstructorKind, FieldKind], "List.filter")
+    ],
+    #[
+      "Skippy.filter",
+      Statement(false, Local, [FieldKind], "Skippy.filter")
+    ],
+    #[
+      "nipnops",
+      Statement(false, Local, [], "nipnops")
+    ],
+    #[
+      "filter",
+      Statement(false, Local, [FieldKind], "filter")
+    ],
+    #[
+      "Ref.ref.List",
+      Statement(true, Standard, [ConstructorKind], "Ref.ref.List")
+    ],
+  ]
+)

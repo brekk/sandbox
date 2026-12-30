@@ -124,6 +124,7 @@ conIO = [
   "UnknownError",
   "GeneralError",
 ]
+conList = ["List"]
 conMaybe = ["Just", "Nothing"]
 conParse = [
   "Error",
@@ -165,6 +166,7 @@ export CONSTRUCTORS = {{
   "File": conFile,
   "Http": conHttp,
   "IO": conIO,
+  "List": conList,
   "Maybe": conMaybe,
   "Parse": conParse,
   "PrettyPrint": conPrettyPrint,
@@ -857,33 +859,3 @@ export FIELDS = {{
 }}
 
 export searchByField = searchBy(FIELDS)
-
-export searchByQualified = pipe(
-  String.split("."),
-  where {
-    [q, m] => do {
-      qualified = isPreludeModule(q)
-      return if (qualified) do {
-        fieldMatch = searchByField(m)
-        conMatch = searchByConstructor(m)
-        someField = !List.isEmpty(fieldMatch)
-        someCon = !List.isEmpty(conMatch)
-        return if (someField || someCon) {
-          Just(
-            #[
-              q,
-              someField
-                ? "field"
-                : "constructor"
-            ]
-          )
-        } else {
-          Nothing
-        }
-      } else {
-        Nothing
-      }
-    }
-    _ => Nothing
-  }
-)

@@ -1,0 +1,85 @@
+// import { EQ, GT, LT } from "Compare"
+import Fn from "Function"
+import List from "List"
+import { Just, Nothing } from "Maybe"
+import String from "String"
+
+import {} from "origami"
+import {} from "origami/List"
+
+import Prelude from "@/Prelude"
+
+export type RefKind = FieldKind | ConstructorKind | UnknownKind
+export type FromKind = Standard | ThirdParty | Local
+// instance Compare FromKind {
+//   compare = (a, b) => where (#[a, b]) {
+//     #[PreludeKind, ThirdParty] => GT
+//     #[ThirdParty, LocalKind] => GT
+//     #[ThirdParty, PreludeKind] => LT
+//     #[LocalKind, ThirdParty] => LT
+//     _ => EQ
+//   }
+// }
+export type RefSegment = Segment(Boolean, FromKind, RefKind, String)
+
+export type Statement = Statement(Boolean, FromKind, List RefKind, String)
+
+export infer = pipe(
+  String.split("."),
+  map(
+    (q) => {
+      prel = Prelude.isPreludeModule(q)
+      fieldMatch = Prelude.searchByField(q)
+      conMatch = Prelude.searchByConstructor(q)
+      someField = !List.isEmpty(fieldMatch)
+      someCon = !List.isEmpty(conMatch)
+      // return #[Segment, someField, someCon]
+      // this should eventually also check imports
+      isQ = prel
+      k = someField
+        ? FieldKind
+        : someCon
+          ? ConstructorKind
+          : UnknownKind
+      return Segment(
+        isQ,
+        prel
+          ? Standard
+          : Local,
+        k,
+        q
+      )
+    }
+  )
+)
+// we can't determine local vs. third-party without a lookup for third-party
+export postInfer = foldLeft(
+  (acc, x) => where (#[acc, x]) {
+    #[Statement(q, f, k, d), Segment(q2, f2, k2, b)] => do {
+      qualified = q || q2
+      scope = if (f == Local) {
+        f2
+      } else {
+        f
+      }
+      kinds = if (k2 != UnknownKind) {
+        k ++ [k2]
+      } else {
+        k
+      }
+      val = if (String.isEmpty(d)) {
+        b
+      } else {
+        d <> "." <> b
+      }
+      return Statement(qualified, scope, kinds, val)
+    }
+  },
+  Statement(false, Local, [], "")
+)
+
+// type Statement = InvalidStatement | Segment(String)
+export processStatement = (vvv) => pipe(
+  infer,
+  postInfer,
+)(vvv)

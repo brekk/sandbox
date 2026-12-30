@@ -80,14 +80,3 @@ Study.report(
     #["pure", Just("Applicative")],
   ]
 )
-Study.report(
-  Prelude.searchByQualified,
-  "searchByQualified",
-  [
-    #["Http.BadRequest", Just(#["Http", "constructor"])],
-    #["Http.missing", Nothing],
-    #["List.filter", Just(#["List", "field"])],
-    #["Skippy.filter", Nothing],
-    #["nipnops", Nothing],
-  ]
-)
