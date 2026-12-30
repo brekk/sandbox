@@ -37,6 +37,7 @@ import { Problem } from "@/File"
 import Log from "@/Log"
 import Prelude from "@/Prelude"
 import Sandbox from "@/Sandbox"
+import Template from "@/Template"
 import { VERSION } from "@/Version"
 
 NEWLINE :: String
@@ -50,6 +51,7 @@ CC = {
   cwd: "cwd",
   source: "source",
   madlibJson: "madlibJson",
+  stdin: "stdin",
   save: "save",
   expression: "expression",
 }
@@ -59,6 +61,7 @@ export FLAGS = [
   En.flagBoolean(CC.version, ["v"], "Print the current version of `sandbox`"),
   En.flagBoolean(CC.jsonIn, ["i"], "Assume JSON input. Might need a schema?"),
   En.flagBoolean(CC.jsonOut, ["o"], "Assume JSON output."),
+  En.flagBoolean(CC.stdin, ["s"], "Read from stdin"),
   En.flagString(CC.cwd, ["c"], "Set the current working directory"),
   En.flagString(
     CC.madlibJson,
@@ -68,7 +71,7 @@ export FLAGS = [
   En.flagString(CC.source, ["s"], "Add a source file"),
   En.flagString(
     CC.save,
-    ["S"],
+    ["x"],
     "Instead of processing a sandbox, write it as a concrete file",
   ),
   En.flagRaw(
@@ -87,7 +90,8 @@ alias SandboxState = Friendly {
   showVersion :: Boolean,
   sources :: Maybe (List String),
   timeout :: Integer,
-  qualifierMap :: Dictionary String String
+  qualifierMap :: Dictionary String String,
+  readStdin :: Boolean
 }
 DEFAULT_STATE :: SandboxState
 export DEFAULT_STATE = {
@@ -102,7 +106,8 @@ export DEFAULT_STATE = {
   jsonOut: false,
   madlibJsonPath: "madlib.json",
   timeout: 5000,
-  qualifierMap: Dict.empty
+  qualifierMap: Dict.empty,
+  readStdin: false
 }
 
 captureTheFlag :: SandboxState -> Flags.Flag -> Stoppable SandboxState
@@ -138,6 +143,8 @@ captureTheFlag = (state, flag) => where (flag) {
           { ...state, jsonIn: v }
         } else if (k == "jsonOut") {
           { ...state, jsonOut: v }
+        } else if (k == "stdin") {
+          { ...state, readStdin: v }
         } else {
           state
         }
@@ -157,13 +164,8 @@ relative = (cwd, x) => pipe(
 
 failPath = Failure("sandbox", "Cli")
 
-getStdin = (limit, fPath) => pipe(
-  Whim.fromWish(pipe(show, fPath)),
-  Whim.withTimeout(limit)
-)(IO.get)
-
-findPreludeFunctions :: List String -> Whim (List (List String))
-findPreludeFunctions = pipe(
+boilSyntax :: List String -> Whim (List (List String))
+boilSyntax = pipe(
   map(
     pipe(
       String.replace(`[\\|\\(\\),]`, " "),
@@ -178,32 +180,10 @@ findPreludeFunctions = pipe(
 )
 
 indent = "  "
-renderExpressions = pipe(
+renderExpressions = (config, readStdin, hash, sources, sandbox) => pipe(
   String.replace(`\\s\\|\\s`, `,\n${indent}`),
-  mappend(
-    `
-sandbox = pipe(\n  `
-  ),
-  mappend(
-    $,
-    `
-)
-
-main = () => {
-  pipe(
-    map(sandbox),
-    Wish.fulfill(
-      (e) => {
-        IO.put(e)
-      },
-      (x) => {
-        IO.put(x)
-      }
-    )
-  )(Wish.good("MADLIB"))
-}`
-  ),
-)
+  Template.print(config, readStdin, hash, sources),
+)(sandbox)
 
 // writing this gives us a List
 // List.groupBy((a, b) => Sandbox.definite(a) && Sandbox.definite(b))
@@ -229,15 +209,14 @@ getQualifiedImportsForPreludeModules = (qualifiers) => pipe(
       foldMap(Fn.identity),
     )
   ),
-  List.append("Wish"),
-  List.append("IO"),
+  assoc(["Wish", "IO", "File"]),
   Set.fromList,
   Set.toList,
   map(toImport(qualifiers)),
 )
 
 expressionsFromRawWithQualifierMap = (qualifiers, thirdPartyMods) => pipe(
-  findPreludeFunctions,
+  boilSyntax,
   map(foldLeft(assoc, [])),
   map(
     pipe(
@@ -250,17 +229,24 @@ expressionsFromRawWithQualifierMap = (qualifiers, thirdPartyMods) => pipe(
     )
   )
 )
+enquote = pipe(
+  mappend(`"`),
+  mappend($, `"`),
+)
 
 runSandbox :: SandboxState -> Whim String
 runSandbox = (conf) => do {
-  { qualifierMap: qm, showVersion, cwd, timeout, expressions, sources: srcs } = conf
+  { qualifierMap: qm, showVersion, cwd, timeout, readStdin, expressions, sources: srcs } = conf
   return if (showVersion) {
     Whim.good(SANDO_VERSION)
   } else do {
 
     Log.env.config("cwd", cwd)
     rel = relative(cwd)
-    sources = srcs ?? []
+    sources = pipe(
+      map(enquote),
+      String.join(`,\n`)
+    )(srcs ?? [])
     exps = expressions ?? []
 
     // read relative to our cwd
@@ -274,37 +260,16 @@ runSandbox = (conf) => do {
 
     thirdPartyMods = []
     imports <- expressionsFromRawWithQualifierMap(qm, thirdPartyMods, exps)
-    rendered = map(renderExpressions)(exps)
-    Log.env.io("RENDERED", rendered)
-    // I think if it's stdin then we write it to the source executable?
-    // otherwise we pass the Wish savings onto the caller, i.e. we can be lazy about read
-    sourcesOrStdin <- List.isEmpty(sources)
-      ? pipe(
-        getStdin(timeout),
-        map(
-          pipe(
-            Log.env.io("stdin"),
-            of
-          )
-        ),
-      )(failPath)
-      : pipe(
-        map(
-          pipe(
-            rel,
-            _File.readFile(_File.genericLog)
-          )
-        ),
-        Whim.parallel,
-        map(Log.env.io("sources")),
-      )(sources)
-    body = foldLeft((a, b) => a ++ NEWLINE ++ b, "", imports ++ rendered)
     hash = Crypto.md5(String.join("\n", exps))
+    // renderExpressions = (config, readStdin, hash, sources, sandbox) => pipe(
+    rendered = map(renderExpressions({ timeout, limit: 10 }, readStdin, hash, sources))(exps)
+    Log.env.io("RENDERED", rendered)
+    body = foldLeft((a, b) => a ++ NEWLINE ++ b, "", imports ++ rendered)
     sandboxDir = rel(".sandbox")
     sandboxPath = Path.joinPath([sandboxDir, "sandbox-" ++ hash ++ ".mad"])
     _ <- _Dir.create(sandboxDir)
     _ <- _File.write(sandboxPath, body)
-    return pipe(
+    runTheSandbox = pipe(
       Shroud.cover("madlib"),
       map(.stdout),
       Wish.mapRej(.stderr),
@@ -312,6 +277,7 @@ runSandbox = (conf) => do {
     )(
       ["run", sandboxPath]
     )
+    return runTheSandbox
   }
 }
 main = (args) => {
