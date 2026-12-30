@@ -1,0 +1,76 @@
+import type { Whim } from "whim"
+
+import Directory from "Directory"
+import File from "File"
+import Path from "FilePath"
+import Fn from "Function"
+import List from "List"
+
+import Whim from "whim"
+
+import {} from "@/Error"
+import _File from "@/File"
+
+read :: String -> Whim (List String)
+export read = pipe(
+  Directory.read,
+  Whim.fromBreakableWish,
+)
+createWithConfig :: Directory.CreateOptions -> String -> Whim {}
+export createWithConfig = (options, path) => pipe(
+  Directory.create(path),
+  Whim.fromBreakableWish,
+)(options)
+export create = createWithConfig(Directory.DEFAULT_CREATE_OPTIONS)
+removeWithConfig :: Directory.RemoveOptions -> String -> Whim {}
+export removeWithConfig = (options, path) => pipe(
+  Directory.remove(path),
+  Whim.fromBreakableWish,
+)(options)
+export remove = removeWithConfig(Directory.DEFAULT_REMOVE_OPTIONS)
+copyWithConfig :: Directory.CopyOptions -> String -> String -> Whim {}
+export copyWithConfig = (options, sourcePath, destinationPath) => pipe(
+  Directory.copy(sourcePath, destinationPath),
+  Whim.fromBreakableWish,
+)(options)
+export copy = copyWithConfig(Directory.DEFAULT_COPY_OPTIONS)
+rename :: String -> String -> Whim {}
+export rename = (sourcePath, destinationPath) => pipe(
+  Directory.rename(sourcePath),
+  Whim.fromBreakableWish,
+)(destinationPath)
+/*
+alias WalkConfig = { add :: String -> Boolean, filter :: String -> Boolean, limit :: Integer }
+walk :: WalkConfig -> String -> Whim (List String)
+export walk = ({ filter, add, limit }, dir) => pipe(
+  read,
+  chain(
+    pipe(
+      map(
+        (file) => {
+          pathed = Path.joinPath([dir, file])
+          return pipe(
+            _File.stat,
+            chain(
+              Fn.ifElse(
+                .isDirectory,
+                pipe(
+                  .path,
+                  (_p) => if (filter(_p)) {
+                    walk({ add, filter, limit }, _p)
+                  } else {
+                    of([])
+                  },
+                ),
+                (_) => of(add(pathed) ? [pathed] : []),
+              ),
+            ),
+          )(pathed)
+        },
+      ),
+      Whim.collectN(limit),
+      map(List.flatten),
+    ),
+  ),
+)(dir)
+*/

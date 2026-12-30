@@ -1,6 +1,7 @@
 import type { Error } from "File"
 
 import File from "File"
+import Fn from "Function"
 import Wish from "Wish"
 
 import MadlibJson from "mad-at-json"
@@ -10,6 +11,7 @@ import { Failure } from "whim/Failure"
 
 import Log from "@/Log"
 
+// make the File.Error compatible with Whims
 instance Breakable Error {
   breaks = pipe(
     show,
@@ -62,3 +64,13 @@ export readVersionLock = readFileAs(
   ),
   genericLog,
 )
+
+writeWithHandler :: (String -> File.Error -> String) -> String -> String -> Whim String
+export writeWithHandler = (writeError, path, body) => pipe(
+  File.write(path),
+  Wish.mapRej((x) => Error(writeError(path, x))),
+  Whim.fromBreakableWish,
+  map(Fn.always(body))
+)(body)
+
+export write = writeWithHandler((path, x) => `Unable to write to "${path}": ${show(x)}`)

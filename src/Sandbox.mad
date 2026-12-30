@@ -3,6 +3,7 @@ import type { StringBuilder } from "StringBuilder"
 import Fn from "Function"
 import List from "List"
 import Math from "Math"
+import Set from "Set"
 // import { Just, Nothing } from "Maybe"
 import String from "String"
 import SB from "StringBuilder"
@@ -12,12 +13,29 @@ import {} from "origami/List"
 
 import Prelude from "@/Prelude"
 
-export type RefKind = FieldKind(String) | ConstructorKind(String) | UnknownKind
+export type Ref = FieldKind(String) | ConstructorKind(String) | UnknownKind
 export type FromKind = StandardLibrary(String) | ThirdParty(String) | Local
 
-export type Segment = Segment(Boolean, FromKind, RefKind, String)
+export type Segment = Segment(Boolean, FromKind, Ref, String)
 
-export type Statement = Statement(Boolean, FromKind, List RefKind, List String)
+export type Statement = Statement(Boolean, FromKind, List Ref, List String)
+unwrapRefKind :: Ref -> String
+unwrapRefKind = where {
+  FieldKind(v) => v
+  ConstructorKind(v) => v
+  UnknownKind => ""
+}
+unwrapConsKind :: Ref -> String
+unwrapConsKind = where {
+  ConstructorKind(v) => v
+  _ => ""
+}
+unwrapFromKind :: FromKind -> String
+unwrapFromKind = where {
+  StandardLibrary(v) => v
+  ThirdParty(v) => v
+  _ => ""
+}
 
 export isQualified = where {
   Statement(q, _, _, _) => q
@@ -28,6 +46,15 @@ export scope = where {
 
 export kinds = where {
   Statement(_, _, k, _) => k
+}
+smooth = List.reject(String.isEmpty)
+
+export sources = where {
+  Statement(_, s, k, _) => do {
+    fr = unwrapFromKind(s)
+    refs = pipe(map(unwrapConsKind), smooth)(k)
+    return List.append(fr, refs)
+  }
 }
 
 export value = where {
