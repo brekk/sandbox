@@ -200,9 +200,9 @@ runSandbox = (conf) => do {
     thirdPartyMods = []
     parsed <- pipe(
       reduceExpressions,
-      // map(
-      //   Sandbox.processStatementWithImports(thirdPartyMods)
-      // )
+      map(foldLeft(assoc, [])),
+      map(map(Sandbox.processStatementWithImports(thirdPartyMods))),
+      map(List.groupBy((a, b) => Sandbox.definite(a) && Sandbox.definite(b)))
     )(exps)
     rendered = map(renderExpressions)(exps)
     Log.env.io("PARSED", parsed)

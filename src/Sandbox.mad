@@ -1,20 +1,23 @@
-// import { EQ, GT, LT } from "Compare"
+import type { StringBuilder } from "StringBuilder"
+
 import Fn from "Function"
 import List from "List"
+import Math from "Math"
 // import { Just, Nothing } from "Maybe"
 import String from "String"
+import SB from "StringBuilder"
 
 import {} from "origami"
 import {} from "origami/List"
 
 import Prelude from "@/Prelude"
 
-export type RefKind = FieldKind | ConstructorKind | UnknownKind
-export type FromKind = Standard | ThirdParty | Local
+export type RefKind = FieldKind(String) | ConstructorKind(String) | UnknownKind
+export type FromKind = StandardLibrary(String) | ThirdParty(String) | Local
 
 export type Segment = Segment(Boolean, FromKind, RefKind, String)
 
-export type Statement = Statement(Boolean, FromKind, List RefKind, String)
+export type Statement = Statement(Boolean, FromKind, List RefKind, List String)
 
 export isQualified = where {
   Statement(q, _, _, _) => q
@@ -23,12 +26,22 @@ export scope = where {
   Statement(_, s, _, _) => s
 }
 
-export kind = where {
+export kinds = where {
   Statement(_, _, k, _) => k
 }
 
 export value = where {
   Statement(_, _, _, v) => v
+}
+export confidence = where {
+  Statement(_, _, k, v) => List.length(k) / List.length(v)
+}
+export definite = where {
+  Statement(_, _, k, v) => do {
+    kL = List.length(k)
+    vL = List.length(v)
+    return (vL > 1 && (((kL + 1) / vL) >= 1))
+  }
 }
 inferWithEnvironment :: List String -> String -> List Segment
 export inferWithEnvironment = (thirdPartyMods) => pipe(
@@ -43,16 +56,16 @@ export inferWithEnvironment = (thirdPartyMods) => pipe(
       isThirdParty = List.includes(q, thirdPartyMods)
       isQ = isThirdParty || prel
       k = someField
-        ? FieldKind
+        ? FieldKind(q)
         : someCon
-          ? ConstructorKind
+          ? ConstructorKind(q)
           : UnknownKind
       return Segment(
         isQ,
         prel
-          ? Standard
+          ? StandardLibrary(q)
           : isThirdParty
-            ? ThirdParty
+            ? ThirdParty(q)
             : Local,
         k,
         q
@@ -63,18 +76,21 @@ export inferWithEnvironment = (thirdPartyMods) => pipe(
 
 // this should probably look up against the aliases in madlib.json, but let's start with this
 // as it's the most common case
-isLocal = Fn.either(String.startsWith("."), String.startsWith("@"))
-
-inferLocal = (vv) => where (vv) {
-  Statement(q, _, k, d) =>
-    if (isLocal(d)) {
-      Statement(q, Local, k, d)
-    } else {
-      vv
-    }
-}
+// isLocal = Fn.either(String.startsWith("."), String.startsWith("@"))
+// this doesn't work 'cause we're actually trying to infer from the qualified name
+// we don't know that yet, we need a qualified 
+// inferLocal :: Statement -> Statement
+// inferLocal = (vv) => where (vv) {
+// Statement(q, _, k, d) =>
+// if (isLocal(d)) {
+// Statement(q, Local, k, d)
+// } else {
+// vv
+// }
+// }
 // we can't determine local vs. third-party without a lookup for third-party
-export postInfer = pipe(
+postInfer :: List Segment -> Statement
+export postInfer = (segs) => pipe(
   foldLeft(
     (acc, x) => where (#[acc, x]) {
       #[Statement(q, f, k, d), Segment(q2, f2, k2, b)] => do {
@@ -84,24 +100,21 @@ export postInfer = pipe(
         } else {
           f
         }
-        kinds = if (k2 != UnknownKind) {
+        kindz = if (k2 != UnknownKind) {
           k ++ [k2]
         } else {
           k
         }
-        val = if (String.isEmpty(d)) {
-          b
-        } else {
-          d <> "." <> b
-        }
-        return Statement(qualified, sc, kinds, val)
+        val = List.append(b, d)
+        return Statement(qualified, sc, kindz, val)
       }
     },
-    Statement(false, Local, [], "")
+    Statement(false, Local, [], [])
   ),
-  inferLocal
-)
+  // inferLocal
+)(segs)
 
+processStatementWithImports :: List String -> String -> Statement
 export processStatementWithImports = (thirdPartyMods, vvv) => pipe(
   inferWithEnvironment(thirdPartyMods),
   postInfer,
