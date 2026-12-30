@@ -301,8 +301,17 @@ runSandbox = (conf) => do {
     body = foldLeft((a, b) => a ++ NEWLINE ++ b, "", imports ++ rendered)
     hash = Crypto.md5(String.join("\n", exps))
     sandboxDir = rel(".sandbox")
+    sandboxPath = Path.joinPath([sandboxDir, "sandbox-" ++ hash ++ ".mad"])
     _ <- _Dir.create(sandboxDir)
-    return _File.write(Path.joinPath([sandboxDir, "sandbox-" ++ hash ++ ".mad"]), body)
+    _ <- _File.write(sandboxPath, body)
+    return pipe(
+      Shroud.cover("madlib"),
+      map(.stdout),
+      Wish.mapRej(.stderr),
+      Whim.fromWish(Failure("sandbox", hash)),
+    )(
+      ["run", sandboxPath]
+    )
   }
 }
 main = (args) => {
