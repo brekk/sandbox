@@ -6,23 +6,19 @@ import type { Stoppable } from "origami/Foldable"
 import Crypto from "Crypto"
 import Dict from "Dictionary"
 import Either from "Either"
-import File from "File"
 import Path from "FilePath"
 import Fn from "Function"
 import IO from "IO"
 import {} from "Json"
 import List from "List"
-import { Just, Nothing } from "Maybe"
+import { Just, Nothing, fromMaybe } from "Maybe"
 import Set from "Set"
 import String from "String"
-import Tuple from "Tuple"
 import Wish from "Wish"
 
 import En from "ensign"
 import Flags from "ensign/Flags"
 import MadlibJson from "mad-at-json/MadlibDotJson"
-import Version from "mad-at-json/Version"
-import VersionLock from "mad-at-json/VersionDotLock"
 import {} from "origami"
 import O from "origami/Foldable"
 import { Continue, Stop } from "origami/Foldable"
@@ -33,9 +29,7 @@ import { Failure } from "whim/Failure"
 
 import _Dir from "@/Directory"
 import _File from "@/File"
-import { Problem } from "@/File"
 import Log from "@/Log"
-import Prelude from "@/Prelude"
 import Sandbox from "@/Sandbox"
 import _String from "@/String"
 import Template from "@/Template"
@@ -82,79 +76,89 @@ export FLAGS = [
     "Write an expression to evaluate against the environment",
   ),
 ]
-alias SandboxState = Friendly {
-  cwd :: String,
-  expressions :: Maybe (List String),
-  generateRecord :: Boolean,
-  jsonIn :: Boolean,
-  jsonOut :: Boolean,
-  madlibJsonPath :: String,
-  showVersion :: Boolean,
+alias BoxDetails = {
   sources :: Maybe (List String),
+  expressions :: Maybe (List String),
+  directory :: String,
+  madlibJsonPath :: String,
+  qualified :: Dictionary String String
+}
+alias InputOutput = {
+  json :: {
+      input :: Boolean,
+      output :: Boolean,
+    },
+  stdin :: Boolean,
+}
+alias SandboxState = Friendly {
+  showVersion :: Boolean,
   timeout :: Integer,
-  qualifierMap :: Dictionary String String,
-  readStdin :: Boolean
+  box :: BoxDetails,
+  io :: InputOutput,
 }
 DEFAULT_STATE :: SandboxState
 export DEFAULT_STATE = {
   useColor: true,
-  cwd: ".",
   showHelp: false,
   showVersion: false,
-  sources: Nothing,
-  expressions: Nothing,
-  generateRecord: false,
-  jsonIn: false,
-  jsonOut: false,
-  madlibJsonPath: "madlib.json",
   timeout: 5000,
-  qualifierMap: Dict.empty,
-  readStdin: false
+  box: {
+    sources: Nothing,
+    expressions: Nothing,
+    directory: ".",
+    madlibJsonPath: "madlib.json",
+    qualified: Dict.empty,
+  },
+  io: {
+    json: {
+      input: false,
+      output: false,
+    },
+    stdin: false
+  }
 }
 
 captureTheFlag :: SandboxState -> Flags.Flag -> Stoppable SandboxState
-captureTheFlag = (state, flag) => where (flag) {
-  Flags.Flag(k, v) =>
-    Continue(
-      if (k == "cwd") {
-        { ...state, cwd: v }
-      } else if (k == "madlib-json") {
-        { ...state, madlibJsonPath: v }
-      } else if (k == "source") do {
-        stateSource = state.sources ?? []
-        return { ...state, sources: Just([...stateSource, v]) }
-      } else if (k == "expression") {
-        xps = state.expressions ?? []
-        { ...state, expressions: Just([...xps, v]) }
-      } else {
-        state
+captureTheFlag = (state, flag) => {
+  return where (flag) {
+    Flags.Flag(k, v) => do {
+      localState = state
+      if (k == CC.cwd) do {
+        localState.box.directory := v
+      } else if (k == CC.madlibJson) do {
+        localState.box.madlibJsonPath := v
+      } else if (k == CC.source) do {
+        srcs = localState.box.sources ?? []
+        localState.box.sources := Just([...srcs, v])
+      } else if (k == CC.expression) do {
+        exps = localState.box.expressions ?? []
+        localState.box.expressions := Just([...exps, v])
       }
-    )
 
-  Flags.FlagToggle(k, v) =>
-    if (k == "help") {
-      // exclusive / short-circuiting
-      Stop({ ...state, showHelp: v })
-    } else {
-      Continue(
-        if (k == "color") {
-          { ...state, useColor: v }
-        } else if (k == "version") {
-          { ...state, showVersion: v }
-        } else if (k == "jsonIn") {
-          { ...state, jsonIn: v }
-        } else if (k == "jsonOut") {
-          { ...state, jsonOut: v }
-        } else if (k == "stdin") {
-          { ...state, readStdin: v }
-        } else {
-          state
-        }
-      )
+      return Continue(localState)
     }
+    Flags.FlagToggle(k, v) =>
+      if (k == "help") {
+        // exclusive / short-circuiting
+        Stop({ ...state, showHelp: v })
+      } else if (k == "version") {
+        Stop({ ...state, showVersion: v })
+      } else do {
+        localState = state
+        if (k == "color") do {
+          localState.useColor := v
+        } else if (k == CC.stdin) do {
+          localState.io.stdin := v
+        } else if (k == "jsonIn") do {
+          localState.io.json.input := v
+        } else if (k == "jsonOut") do {
+          localState.io.json.output := v
+        }
+        return Continue(localState)
+      }
 
-  Flags.InvalidFlag =>
-    Stop(state)
+    Flags.InvalidFlag => Stop(state)
+  }
 }
 desc = "Process stdin with Madlib from the command line"
 SANDO_VERSION = "sandbox@" ++ VERSION
@@ -167,35 +171,51 @@ relative = (cwd, x) => pipe(
 failPath = Failure("sandbox", "Cli")
 
 runSandbox :: SandboxState -> Whim String
-runSandbox = (conf) => do {
-  { qualifierMap: qm, showVersion, cwd, timeout, readStdin, expressions, sources: srcs } = conf
+runSandbox = (state) => do {
+  { box, io, useColor, showHelp, showVersion, timeout } = state
+  { qualified, directory, expressions, sources, madlibJsonPath } = box
   return if (showVersion) {
     Whim.good(SANDO_VERSION)
   } else do {
 
-    Log.env.config("cwd", cwd)
-    rel = relative(cwd)
-    sources = _String.enquoteAll(srcs ?? [])
+    Log.env.config("cwd", directory)
+    rel = relative(directory)
+    quotedSources = _String.enquoteAll(sources ?? [])
     exps = map(String.trim, expressions ?? [])
 
     // read relative to our cwd
-    madlibPath = rel(conf.madlibJsonPath)
+    madlibPath = rel(madlibJsonPath)
 
-    madlibJson <- pipe(
+    thirdPartyModWish <- pipe(
       MadlibJson.load,
       Whim.fromWish(failPath),
-      map(Log.env.config("madlib.json")),
+      map(
+        pipe(
+          .dependencies,
+          fromMaybe([]),
+          map(.description),
+        )
+      ),
     )(madlibPath)
+    // Log.tapped.io("madlibJson", pipe(.dependencies, map(.name)), madlibJson)
 
-    thirdPartyMods = []
-    imports <- Sandbox.importStatements(qm, thirdPartyMods, exps)
+    Log.env.io("raw", thirdPartyModWish)
+
+    thirdPartyMods = pipe(
+      map(foldMap(Fn.identity)),
+      Set.fromList,
+      Set.toList,
+    )(thirdPartyModWish)
+    Log.env.io("raw", thirdPartyMods)
+
+    imports <- Sandbox.importStatements(qualified, thirdPartyMods, exps)
 
     hash = Crypto.md5(String.join("\n", exps))
     rendered = Template.print(
       { timeout, limit: 10 },
-      readStdin,
+      io.stdin,
       hash,
-      sources,
+      quotedSources,
       String.join(",\n  ", exps)
     )
 
