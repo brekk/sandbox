@@ -1,0 +1,13 @@
+import String from "String"
+
+DQUOTE = '"'
+
+export enquote = pipe(
+  String.prependChar(DQUOTE),
+  String.appendChar(DQUOTE)
+)
+
+export enquoteAll = pipe(
+  map(enquote),
+  String.join(`,\n`)
+)

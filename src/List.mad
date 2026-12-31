@@ -1,0 +1,9 @@
+import List from "List"
+// writing this gives us a List
+// List.groupBy((a, b) => Sandbox.definite(a) && Sandbox.definite(b))
+// 
+export predicut = (pred, xs) => #[
+  List.reject(pred, xs),
+  List.filter(pred, xs)
+]
+export bisect = predicut

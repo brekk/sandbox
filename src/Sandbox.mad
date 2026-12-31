@@ -1,16 +1,18 @@
 import type { StringBuilder } from "StringBuilder"
 
+import Dict from "Dictionary"
 import Fn from "Function"
 import List from "List"
-import Math from "Math"
+import { Just } from "Maybe"
 import Set from "Set"
-// import { Just, Nothing } from "Maybe"
 import String from "String"
-import SB from "StringBuilder"
 
 import {} from "origami"
 import {} from "origami/List"
+import Whim from "whim"
 
+import _List from "@/List"
+import Log from "@/Log"
 import Prelude from "@/Prelude"
 
 export type Ref = FieldKind(String) | ConstructorKind(String) | UnknownKind
@@ -19,12 +21,7 @@ export type FromKind = StandardLibrary(String) | ThirdParty(String) | Local
 export type Segment = Segment(Boolean, FromKind, Ref, String)
 
 export type Statement = Statement(Boolean, FromKind, List Ref, List String)
-unwrapRefKind :: Ref -> String
-unwrapRefKind = where {
-  FieldKind(v) => v
-  ConstructorKind(v) => v
-  UnknownKind => ""
-}
+
 unwrapConsKind :: Ref -> String
 unwrapConsKind = where {
   ConstructorKind(v) => v
@@ -105,7 +102,7 @@ export inferWithEnvironment = (thirdPartyMods) => pipe(
 // as it's the most common case
 // isLocal = Fn.either(String.startsWith("."), String.startsWith("@"))
 // this doesn't work 'cause we're actually trying to infer from the qualified name
-// we don't know that yet, we need a qualified 
+// we don't know that yet, we need a qualified dictionary 
 // inferLocal :: Statement -> Statement
 // inferLocal = (vv) => where (vv) {
 // Statement(q, _, k, d) =>
@@ -147,3 +144,58 @@ export processStatementWithImports = (thirdPartyMods, vvv) => pipe(
   postInfer,
 )(vvv)
 export processStatementVanilla = processStatementWithImports([])
+
+boilSyntax :: List String -> Whim (List (List String))
+export boilSyntax = pipe(
+  map(
+    pipe(
+      String.replace(`[\\|\\(\\),]`, " "),
+      String.split(" "),
+      List.reject(String.isEmpty),
+      List.reject(Fn.both(String.startsWith(`"`), String.endsWith(`"`))),
+      List.reject(Fn.both(String.startsWith(`'`), String.endsWith(`'`))),
+      Whim.good
+    )
+  ),
+  Whim.parallel,
+)
+
+toImport = (qualDict, k) => where (
+  Dict.get(k, qualDict)
+) {
+  Just(altK) => `import ${altK} from "${k}"`
+  _ => `import ${k} from "${k}"`
+}
+
+export _getQualifiedImportsForPreludeModules = (qualifiers) => pipe(
+  map(
+    pipe(
+      sources,
+      List.nth(0),
+      foldMap(Fn.identity),
+    )
+  ),
+  assoc(["Wish", "IO", "File"]),
+  Set.fromList,
+  Set.toList,
+  map(toImport(qualifiers)),
+)
+
+export _boilImports = (qualifiers, thirdPartyMods) => pipe(
+  map(processStatementWithImports(thirdPartyMods)),
+  _List.predicut(definite),
+  where {
+    #[ind, def] => _getQualifiedImportsForPreludeModules(qualifiers, def)
+  },
+  Log.env.expression("prelude modules to import")
+)
+
+export importStatements = (qualifiers, thirdPartyMods) => pipe(
+  boilSyntax,
+  map(
+    pipe(
+      foldLeft(assoc, []),
+      _boilImports(qualifiers, thirdPartyMods)
+    )
+  )
+)

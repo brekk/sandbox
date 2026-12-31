@@ -37,6 +37,7 @@ import { Problem } from "@/File"
 import Log from "@/Log"
 import Prelude from "@/Prelude"
 import Sandbox from "@/Sandbox"
+import _String from "@/String"
 import Template from "@/Template"
 import { VERSION } from "@/Version"
 
@@ -158,81 +159,11 @@ desc = "Process stdin with Madlib from the command line"
 SANDO_VERSION = "sandbox@" ++ VERSION
 cli = En.Ensign(SANDO_VERSION, desc, FLAGS, DEFAULT_STATE)
 relative = (cwd, x) => pipe(
-  List.append($, [cwd]),
+  List.append(x),
   Path.joinPath,
-)(x)
+)([cwd])
 
 failPath = Failure("sandbox", "Cli")
-
-boilSyntax :: List String -> Whim (List (List String))
-boilSyntax = pipe(
-  map(
-    pipe(
-      String.replace(`[\\|\\(\\),]`, " "),
-      String.split(" "),
-      List.reject(String.isEmpty),
-      List.reject(Fn.both(String.startsWith(`"`), String.endsWith(`"`))),
-      List.reject(Fn.both(String.startsWith(`'`), String.endsWith(`'`))),
-      Whim.good
-    )
-  ),
-  Whim.parallel,
-)
-
-indent = "  "
-renderExpressions = (config, readStdin, hash, sources, sandbox) => pipe(
-  String.replace(`\\s\\|\\s`, `,\n${indent}`),
-  Template.print(config, readStdin, hash, sources),
-)(sandbox)
-
-// writing this gives us a List
-// List.groupBy((a, b) => Sandbox.definite(a) && Sandbox.definite(b))
-predicut = (pred, xs) => #[
-  List.reject(pred, xs),
-  List.filter(pred, xs)
-]
-
-type Import = QualifiedImport(String, String) | UnqualifiedImport(List String, String)
-
-toImport = (qualDict, k) => where (
-  Dict.get(k, qualDict)
-) {
-  Just(altK) => `import ${altK} from "${k}"`
-  _ => `import ${k} from "${k}"`
-}
-
-getQualifiedImportsForPreludeModules = (qualifiers) => pipe(
-  map(
-    pipe(
-      Sandbox.sources,
-      List.nth(0),
-      foldMap(Fn.identity),
-    )
-  ),
-  assoc(["Wish", "IO", "File"]),
-  Set.fromList,
-  Set.toList,
-  map(toImport(qualifiers)),
-)
-
-expressionsFromRawWithQualifierMap = (qualifiers, thirdPartyMods) => pipe(
-  boilSyntax,
-  map(foldLeft(assoc, [])),
-  map(
-    pipe(
-      map(Sandbox.processStatementWithImports(thirdPartyMods)),
-      predicut(Sandbox.definite),
-      where {
-        #[ind, def] => getQualifiedImportsForPreludeModules(qualifiers, def)
-      },
-      Log.env.expression("prelude modules to import")
-    )
-  )
-)
-enquote = pipe(
-  mappend(`"`),
-  mappend($, `"`),
-)
 
 runSandbox :: SandboxState -> Whim String
 runSandbox = (conf) => do {
@@ -243,10 +174,7 @@ runSandbox = (conf) => do {
 
     Log.env.config("cwd", cwd)
     rel = relative(cwd)
-    sources = pipe(
-      map(enquote),
-      String.join(`,\n`)
-    )(srcs ?? [])
+    sources = _String.enquoteAll(srcs ?? [])
     exps = expressions ?? []
 
     // read relative to our cwd
@@ -259,14 +187,28 @@ runSandbox = (conf) => do {
     )(madlibPath)
 
     thirdPartyMods = []
-    imports <- expressionsFromRawWithQualifierMap(qm, thirdPartyMods, exps)
+    imports <- Sandbox.importStatements(qm, thirdPartyMods, exps)
+
     hash = Crypto.md5(String.join("\n", exps))
-    // renderExpressions = (config, readStdin, hash, sources, sandbox) => pipe(
-    rendered = map(renderExpressions({ timeout, limit: 10 }, readStdin, hash, sources))(exps)
-    Log.env.io("RENDERED", rendered)
-    body = foldLeft((a, b) => a ++ NEWLINE ++ b, "", imports ++ rendered)
+    rendered = map(
+      Template.print(
+        { timeout, limit: 10 },
+        readStdin,
+        hash,
+        sources
+      )
+    )(exps)
+
+    body = foldLeft(
+      (a, b) => a ++ NEWLINE ++ b,
+      "",
+      imports ++ rendered
+    )
+
     sandboxDir = rel(".sandbox")
+
     sandboxPath = Path.joinPath([sandboxDir, "sandbox-" ++ hash ++ ".mad"])
+
     _ <- _Dir.create(sandboxDir)
     _ <- _File.write(sandboxPath, Template.printHeader(hash) ++ "\n" ++ body)
     runTheSandbox = pipe(
