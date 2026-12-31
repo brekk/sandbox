@@ -75,6 +75,7 @@ export FLAGS = [
     ["x"],
     "Instead of processing a sandbox, write it as a concrete file",
   ),
+  // Needs raw processing or our quotes will get magicked away
   En.flagRaw(
     CC.expression,
     ["e"],
@@ -175,7 +176,7 @@ runSandbox = (conf) => do {
     Log.env.config("cwd", cwd)
     rel = relative(cwd)
     sources = _String.enquoteAll(srcs ?? [])
-    exps = expressions ?? []
+    exps = map(String.trim, expressions ?? [])
 
     // read relative to our cwd
     madlibPath = rel(conf.madlibJsonPath)
@@ -190,19 +191,18 @@ runSandbox = (conf) => do {
     imports <- Sandbox.importStatements(qm, thirdPartyMods, exps)
 
     hash = Crypto.md5(String.join("\n", exps))
-    rendered = map(
-      Template.print(
-        { timeout, limit: 10 },
-        readStdin,
-        hash,
-        sources
-      )
-    )(exps)
+    rendered = Template.print(
+      { timeout, limit: 10 },
+      readStdin,
+      hash,
+      sources,
+      String.join(",\n  ", exps)
+    )
 
     body = foldLeft(
       (a, b) => a ++ NEWLINE ++ b,
       "",
-      imports ++ rendered
+      List.append(rendered, imports)
     )
 
     sandboxDir = rel(".sandbox")
@@ -235,7 +235,12 @@ main = (args) => {
       )(conf)
     },
     Whim.fulfill(
-      (f) => { IO.putLine(show(f)) },
+      (m) => IO.putLine(
+        where (m) {
+          Failure(_, _, e) => e
+          _ => show(m)
+        }
+      ),
       (y) => { IO.put(y) },
     )
   )(args)

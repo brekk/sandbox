@@ -78,7 +78,8 @@ main = () => {
 )
 
 indent = "  "
+print :: Config -> Boolean -> String -> String -> String -> String
 export print = (config, readStdin, hash, sources, sandbox) => pipe(
-  String.replace(`\\s\\|\\s`, `,\n${indent}`),
+  String.replace(`\\s*\\|\\s*`, `,\n${indent}`),
   combineAndPrint(config, readStdin, hash, sources),
 )(sandbox)
