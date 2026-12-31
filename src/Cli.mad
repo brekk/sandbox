@@ -91,6 +91,7 @@ alias InputOutput = {
   stdin :: Boolean,
 }
 alias SandboxState = Friendly {
+  run :: Boolean,
   showVersion :: Boolean,
   timeout :: Integer,
   box :: BoxDetails,
@@ -98,6 +99,7 @@ alias SandboxState = Friendly {
 }
 DEFAULT_STATE :: SandboxState
 export DEFAULT_STATE = {
+  run: false,
   useColor: true,
   showHelp: false,
   showVersion: false,
@@ -170,47 +172,48 @@ relative = (cwd, x) => pipe(
 
 failPath = Failure("sandbox", "Cli")
 
+getDependencyNames = pipe(
+  .dependencies,
+  fromMaybe([]),
+  map(.description),
+  map(foldMap(Fn.identity)),
+  Set.fromList,
+  Set.toList,
+)
+
 runSandbox :: SandboxState -> Whim String
 runSandbox = (state) => do {
-  { box, io, useColor, showHelp, showVersion, timeout } = state
+  { box, io, useColor, timeout } = state
   { qualified, directory, expressions, sources, madlibJsonPath } = box
-  return if (showVersion) {
+  return if (state.showVersion) {
     Whim.good(SANDO_VERSION)
   } else do {
 
     Log.env.config("cwd", directory)
     rel = relative(directory)
     quotedSources = _String.enquoteAll(sources ?? [])
-    exps = map(String.trim, expressions ?? [])
+    exps = pipe(
+      io.json.input ? List.append("Json.decode") : Fn.identity,
+      map(String.trim),
+      io.json.output ? List.append("Json.encode") : Fn.identity
+    )(expressions ?? [])
 
     // read relative to our cwd
     madlibPath = rel(madlibJsonPath)
 
-    thirdPartyModWish <- pipe(
+    madlibJson <- pipe(
       MadlibJson.load,
       Whim.fromWish(failPath),
-      map(
-        pipe(
-          .dependencies,
-          fromMaybe([]),
-          map(.description),
-        )
-      ),
     )(madlibPath)
     // Log.tapped.io("madlibJson", pipe(.dependencies, map(.name)), madlibJson)
 
-    Log.env.io("raw", thirdPartyModWish)
-
-    thirdPartyMods = pipe(
-      map(foldMap(Fn.identity)),
-      Set.fromList,
-      Set.toList,
-    )(thirdPartyModWish)
+    thirdPartyMods = getDependencyNames(madlibJson)
     Log.env.io("raw", thirdPartyMods)
 
     imports <- Sandbox.importStatements(qualified, thirdPartyMods, exps)
 
     hash = Crypto.md5(String.join("\n", exps))
+
     rendered = Template.print(
       { timeout, limit: 10 },
       io.stdin,

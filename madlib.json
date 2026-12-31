@@ -22,6 +22,11 @@
       "description": "origami"
     },
     {
+      "minVersion": "0.1.1",
+      "url": "https://github.com/brekk/orthography/archive/refs/tags/v0.1.1.zip",
+      "description": "orthography"
+    },
+    {
       "minVersion": "3.0.1",
       "url": "https://github.com/brekk/shroud/archive/refs/tags/v3.0.1.zip",
       "description": "shroud"

@@ -29,6 +29,12 @@ export resolver = where {
 }
 
 Error = Problem("File")
+export exists = (readError, path) => pipe(
+  File.exists,
+  Wish.chainRej((_) => Wish.good(false)),
+  Wish.mapRej((x) => Error(readError(path, x))),
+  Whim.fromBreakableWish
+)
 
 export readFile = (readError, path) => pipe(
   Log.env.cli("reading path"),
@@ -37,9 +43,10 @@ export readFile = (readError, path) => pipe(
   Whim.fromBreakableWish
 )(path)
 
-// read a file, use an async wish producer (ostensibly to parse, but y'know, do whatever you want)
-// and massage the error into a string we push into our Breakable
-readFileAs :: (String -> Wish Problem a) -> (String -> File.Error -> String) -> String -> Whim a
+readFileAs :: (String -> Wish Problem a)
+  -> (String -> File.Error -> String)
+  -> String
+  -> Whim a
 export readFileAs = (processFile, readError, path) => pipe(
   Log.env.cli("reading path"),
   File.read,
@@ -47,7 +54,9 @@ export readFileAs = (processFile, readError, path) => pipe(
   chain(processFile),
   Whim.fromBreakableWish,
 )(path)
+
 export genericLog = (p, x) => "Unable to read from " ++ p ++ " file :" ++ show(x)
+
 readMadlibJson :: String -> Whim a
 export readMadlibJson = readFileAs(
   pipe(
@@ -56,6 +65,7 @@ export readMadlibJson = readFileAs(
   ),
   genericLog,
 )
+
 readVersionLock :: String -> Whim a
 export readVersionLock = readFileAs(
   pipe(
