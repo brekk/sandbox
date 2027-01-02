@@ -1,0 +1,7 @@
+import Path from "FilePath"
+import List from "List"
+
+export relative = (cwd, x) => pipe(
+  List.append(x),
+  Path.joinPath,
+)([cwd])

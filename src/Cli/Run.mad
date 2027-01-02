@@ -1,16 +1,87 @@
+import type { Maybe } from "Maybe"
+
 import type { Flag } from "ensign/Flags"
 
-import type { SandboxRunState } from "@/Config"
-
-import { Just } from "Maybe"
+import Crypto from "Crypto"
+import Dict from "Dictionary"
+import { Left, Right } from "Either"
+import Path from "FilePath"
+import Fn from "Function"
+import List from "List"
+import { Just, Nothing, fromMaybe } from "Maybe"
+import Set from "Set"
+import String from "String"
+import Wish from "Wish"
 
 import Ensign from "ensign"
 import { FlagBoolean, FlagRaw, FlagString } from "ensign/Declared"
 import { Flag, FlagToggle, InvalidFlag } from "ensign/Flags"
+import MadlibJson from "mad-at-json/MadlibDotJson"
+import Shroud from "shroud"
+import Whim from "whim"
+import { Failure } from "whim/Failure"
 
-import { DEFAULT_RUN_STATE } from "@/Config"
 import { FIELDS } from "@/Constants"
+import _Dir from "@/Directory"
+import _File from "@/File"
+import Log from "@/Log"
+import _Path from "@/Path"
+import Sandbox from "@/Sandbox"
+import _String from "@/String"
+import Template from "@/Template"
 import { VERSION } from "@/Version"
+
+alias BoxDetails = {
+  sources :: Maybe (List String),
+  expressions :: Maybe (List String),
+  directory :: String,
+  madlibJsonPath :: String,
+  qualified :: Dictionary String String
+}
+alias InputOutput = {
+  json :: {
+      input :: Boolean,
+      output :: Boolean,
+    },
+  stdin :: Boolean,
+}
+
+export SUBCOMMAND = "run"
+
+export alias SandboxRunState = {
+  run :: Boolean,
+  showVersion :: Boolean,
+  timeout :: Integer,
+  box :: BoxDetails,
+  io :: InputOutput,
+  showHelp :: Boolean,
+  useColor :: Boolean
+}
+instance EnsignConfig SandboxRunState {
+  programConfig = ({ showHelp, useColor }) => ({ showHelp, useColor })
+}
+DEFAULT_STATE :: SandboxRunState
+export DEFAULT_STATE = {
+  run: false,
+  useColor: true,
+  showHelp: false,
+  showVersion: false,
+  timeout: 5000,
+  box: {
+    sources: Nothing,
+    expressions: Nothing,
+    directory: ".",
+    madlibJsonPath: "madlib.json",
+    qualified: Dict.empty,
+  },
+  io: {
+    json: {
+      input: false,
+      output: false,
+    },
+    stdin: false
+  }
+}
 
 export FLAGS = [
   FlagBoolean(FIELDS.help, ["h"], "This text you're reading!"),
@@ -39,8 +110,8 @@ export FLAGS = [
   ),
 ]
 
-captureRunFlags :: SandboxRunState -> Flag -> SandboxRunState
-export captureRunFlags = (state, flag) => {
+processFlags :: SandboxRunState -> Flag -> SandboxRunState
+export processFlags = (state, flag) => {
   return where (flag) {
     Flag(k, v) => do {
       localState = state
@@ -92,4 +163,87 @@ stop = (state, _) => {
   return showHelp
 }
 
-export execute = Ensign.build(program, stop, captureRunFlags, DEFAULT_RUN_STATE)
+export parse = Ensign.build(program, stop, processFlags, DEFAULT_STATE)
+
+failPath = Failure("sandbox", "Cli/Run")
+
+getDependencyNames = pipe(
+  .dependencies,
+  fromMaybe([]),
+  map(.description),
+  map(foldMap(Fn.identity)),
+  Set.fromList,
+  Set.toList,
+)
+
+assembleBody = (imports, sand) => pipe(
+  List.append(sand),
+  foldLeft(
+    _String.lined,
+    "",
+  ),
+)(imports)
+
+sandbox :: SandboxRunState -> Whim String
+export sandbox = (state) => do {
+  { box, io, useColor, timeout } = state
+  { qualified, directory, expressions, sources, madlibJsonPath } = box
+
+  Log.env.config("cwd", directory)
+  rel = _Path.relative(directory)
+  quotedSources = _String.enquoteAll(sources ?? [])
+  exps = pipe(
+    map(String.trim),
+    io.json.input ? (x) => ["Json.decode", ...x] : Fn.identity,
+    io.json.output ? List.append("Json.encode") : Fn.identity
+  )(expressions ?? [])
+
+  madlibPath = rel(madlibJsonPath)
+
+  madlibJson <- pipe(
+    MadlibJson.load,
+    Whim.fromWish(failPath),
+  )(madlibPath)
+
+  thirdPartyMods = getDependencyNames(madlibJson)
+  Log.env.io("raw", thirdPartyMods)
+
+  imports <- Sandbox.importStatements(qualified, thirdPartyMods, exps)
+
+  hash = Crypto.md5(String.join("\n", exps))
+
+  sandboxBody = Template.print(
+    { timeout, limit: 10 },
+    io.stdin,
+    hash,
+    quotedSources,
+    String.join(",\n  ", exps)
+  )
+
+  body = assembleBody(imports, sandboxBody)
+
+  sandboxDir = rel(".sandbox")
+
+  sandboxPath = Path.joinPath([sandboxDir, "sandbox-" ++ hash ++ ".mad"])
+
+  _ <- _Dir.create(sandboxDir)
+  _ <- _File.write(sandboxPath, Template.printHeader(hash) ++ "\n" ++ body)
+  runTheSandbox = pipe(
+    Shroud.cover("madlib"),
+    map(.stdout),
+    Wish.mapRej(.stderr),
+    Whim.fromWish(Failure("sandbox", hash)),
+  )(
+    [SUBCOMMAND, sandboxPath]
+  )
+  return runTheSandbox
+}
+
+export runSandbox = pipe(
+  parse,
+  where {
+    Left(b) => Whim.bad(failPath(b))
+    Right(conf) =>
+      sandbox(conf)
+  }
+)

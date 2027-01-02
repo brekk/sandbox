@@ -1,131 +1,93 @@
-import type { Maybe } from "Maybe"
+import type { Flag } from "ensign/Flags"
 
-import type { SandboxRunState } from "@/Config"
-
-import Crypto from "Crypto"
-import Dict from "Dictionary"
-import Either from "Either"
-import Path from "FilePath"
-import Fn from "Function"
+import { Left, Right } from "Either"
 import IO from "IO"
 import {} from "Json"
 import List from "List"
 import { Just, Nothing, fromMaybe } from "Maybe"
-import Set from "Set"
-import String from "String"
-import Wish from "Wish"
 
-import En from "ensign"
+import Ensign from "ensign"
 import {} from "ensign/Config"
-import Flags from "ensign/Flags"
-import MadlibJson from "mad-at-json/MadlibDotJson"
 import {} from "origami"
 import {} from "origami/Foldable"
 import {} from "origami/List"
-import Shroud from "shroud"
 import Whim from "whim"
 import { Failure } from "whim/Failure"
 
 import Run from "@/Cli/Run"
-import Config from "@/Config"
-import _Dir from "@/Directory"
-import _File from "@/File"
 import Log from "@/Log"
-import Sandbox from "@/Sandbox"
-import _String from "@/String"
-import Template from "@/Template"
 import { VERSION } from "@/Version"
-
-relative = (cwd, x) => pipe(
-  List.append(x),
-  Path.joinPath,
-)([cwd])
 
 failPath = Failure("sandbox", "Cli")
 
-getDependencyNames = pipe(
-  .dependencies,
-  fromMaybe([]),
-  map(.description),
-  map(foldMap(Fn.identity)),
-  Set.fromList,
-  Set.toList,
+stop = (state, _) => {
+  { showHelp } = programConfig(state)
+  return showHelp
+}
+cli = Ensign.multi(
+  "sandbox",
+  "run madlib sandboxes against a variety of sources",
+  [
+    Run.program,
+  ]
 )
 
-assembleBody = (imports, sandbox) => pipe(
-  List.append(sandbox),
-  foldLeft(
-    _String.lined,
-    "",
-  ),
-)(imports)
-
-runSandbox :: SandboxRunState -> Whim String
-runSandbox = (state) => do {
-  { box, io, useColor, timeout } = state
-  { qualified, directory, expressions, sources, madlibJsonPath } = box
-
-  Log.env.config("cwd", directory)
-  rel = relative(directory)
-  quotedSources = _String.enquoteAll(sources ?? [])
-  exps = pipe(
-    map(String.trim),
-    io.json.input ? (x) => ["Json.decode", ...x] : Fn.identity,
-    io.json.output ? List.append("Json.encode") : Fn.identity
-  )(expressions ?? [])
-
-  madlibPath = rel(madlibJsonPath)
-
-  madlibJson <- pipe(
-    MadlibJson.load,
-    Whim.fromWish(failPath),
-  )(madlibPath)
-
-  thirdPartyMods = getDependencyNames(madlibJson)
-  Log.env.io("raw", thirdPartyMods)
-
-  imports <- Sandbox.importStatements(qualified, thirdPartyMods, exps)
-
-  hash = Crypto.md5(String.join("\n", exps))
-
-  sandbox = Template.print(
-    { timeout, limit: 10 },
-    io.stdin,
-    hash,
-    quotedSources,
-    String.join(",\n  ", exps)
-  )
-
-  body = assembleBody(imports, sandbox)
-
-  sandboxDir = rel(".sandbox")
-
-  sandboxPath = Path.joinPath([sandboxDir, "sandbox-" ++ hash ++ ".mad"])
-
-  _ <- _Dir.create(sandboxDir)
-  _ <- _File.write(sandboxPath, Template.printHeader(hash) ++ "\n" ++ body)
-  runTheSandbox = pipe(
-    Shroud.cover("madlib"),
-    map(.stdout),
-    Wish.mapRej(.stderr),
-    Whim.fromWish(Failure("sandbox", hash)),
-  )(
-    ["run", sandboxPath]
-  )
-  return runTheSandbox
+alias BaseState = {
+  useColor :: Boolean,
+  showHelp :: Boolean,
+  showVersion :: Boolean,
 }
+
+type SandboxState = SandboxNoSubAction(BaseState) | SandboxRun(Run.SandboxRunState)
+instance EnsignConfig SandboxState {
+  programConfig = where {
+    SandboxNoSubAction({ showHelp, useColor }) => ({ showHelp, useColor })
+    SandboxRun(x) => programConfig(x)
+  }
+}
+
+sandboxAllFlags :: String -> a -> Flag -> a
+sandboxAllFlags = (kArg, mState, flag) => where (mState) {
+  SandboxRun(state) => if (kArg == Run.SUBCOMMAND) {
+    SandboxRun(Run.processFlags(state, flag))
+  } else {
+    SandboxRun(state)
+  }
+  _ => mState
+}
+
+DEFAULT_ALL_STATE :: SandboxState
+DEFAULT_ALL_STATE = SandboxNoSubAction(
+  {
+    useColor: true,
+    showHelp: false,
+    showVersion: false
+  }
+)
+
+sandboxProgram = Ensign.multiBuild(
+  cli,
+  stop,
+  sandboxAllFlags,
+  DEFAULT_ALL_STATE,
+  (a, k) => k == Run.SUBCOMMAND
+    ? SandboxRun(
+      Run.DEFAULT_STATE
+    )
+    : a
+)
 
 main = (args) => {
   pipe(
     List.drop(1),
     Log.env.sandbox("args"),
-    Run.execute,
+    sandboxProgram,
+    // Run.parse,
     Log.env.sandbox("config"),
     where {
-      Either.Left(b) => Whim.bad(failPath(b))
-      Either.Right(conf) => pipe(
-        runSandbox,
-      )(conf)
+      Left(b) => Whim.bad(failPath(b))
+      Right(SandboxRun(conf)) =>
+        Run.sandbox(conf)
     },
     Whim.fulfill(
       (m) => IO.putLine(
