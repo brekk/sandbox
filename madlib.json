@@ -32,8 +32,8 @@
       "description": "shroud"
     },
     {
-      "minVersion": "0.3.1",
-      "url": "https://github.com/brekk/ensign/archive/refs/tags/v0.3.1.zip",
+      "minVersion": "0.4.0",
+      "url": "https://github.com/brekk/ensign/archive/refs/tags/v0.4.0.zip",
       "description": "ensign"
     },
     {

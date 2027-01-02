@@ -1,6 +1,5 @@
 import type { Maybe } from "Maybe"
 
-import type { Friendly } from "ensign"
 import type { Stoppable } from "origami/Foldable"
 
 import Crypto from "Crypto"
@@ -17,6 +16,7 @@ import String from "String"
 import Wish from "Wish"
 
 import En from "ensign"
+import {} from "ensign/Config"
 import Flags from "ensign/Flags"
 import MadlibJson from "mad-at-json/MadlibDotJson"
 import {} from "origami"
@@ -90,12 +90,17 @@ alias InputOutput = {
     },
   stdin :: Boolean,
 }
-alias SandboxState = Friendly {
+alias SandboxState = {
   run :: Boolean,
   showVersion :: Boolean,
   timeout :: Integer,
   box :: BoxDetails,
   io :: InputOutput,
+  showHelp :: Boolean,
+  useColor :: Boolean
+}
+instance EnsignConfig SandboxState {
+  programConfig = ({ showHelp, useColor }) => ({ showHelp, useColor })
 }
 DEFAULT_STATE :: SandboxState
 export DEFAULT_STATE = {
@@ -120,7 +125,7 @@ export DEFAULT_STATE = {
   }
 }
 
-captureTheFlag :: SandboxState -> Flags.Flag -> Stoppable SandboxState
+captureTheFlag :: SandboxState -> Flags.Flag -> SandboxState
 captureTheFlag = (state, flag) => {
   return where (flag) {
     Flags.Flag(k, v) => do {
@@ -137,14 +142,14 @@ captureTheFlag = (state, flag) => {
         localState.box.expressions := Just([...exps, v])
       }
 
-      return Continue(localState)
+      return localState
     }
     Flags.FlagToggle(k, v) =>
       if (k == "help") {
         // exclusive / short-circuiting
-        Stop({ ...state, showHelp: v })
+        { ...state, showHelp: v }
       } else if (k == "version") {
-        Stop({ ...state, showVersion: v })
+        { ...state, showVersion: v }
       } else do {
         localState = state
         if (k == "color") do {
@@ -156,15 +161,15 @@ captureTheFlag = (state, flag) => {
         } else if (k == "jsonOut") do {
           localState.io.json.output := v
         }
-        return Continue(localState)
+        return localState
       }
 
-    Flags.InvalidFlag => Stop(state)
+    Flags.InvalidFlag => state
   }
 }
 desc = "Process stdin with Madlib from the command line"
 SANDO_VERSION = "sandbox@" ++ VERSION
-cli = En.Ensign(SANDO_VERSION, desc, FLAGS, DEFAULT_STATE)
+cli = En.Program(SANDO_VERSION, desc, FLAGS)
 relative = (cwd, x) => pipe(
   List.append(x),
   Path.joinPath,
@@ -193,8 +198,8 @@ runSandbox = (state) => do {
     rel = relative(directory)
     quotedSources = _String.enquoteAll(sources ?? [])
     exps = pipe(
-      io.json.input ? List.append("Json.decode") : Fn.identity,
       map(String.trim),
+      io.json.input ? (x) => ["Json.decode", ...x] : Fn.identity,
       io.json.output ? List.append("Json.encode") : Fn.identity
     )(expressions ?? [])
 
@@ -245,11 +250,17 @@ runSandbox = (state) => do {
     return runTheSandbox
   }
 }
+
+stop = (state, _) => {
+  { showHelp } = programConfig(state)
+  return showHelp
+}
+
 main = (args) => {
   pipe(
     List.drop(1),
     Log.env.sandbox("args"),
-    En.build(cli, captureTheFlag),
+    En.build(cli, stop, captureTheFlag, DEFAULT_STATE),
     Log.env.sandbox("config"),
     where {
       Either.Left(b) => Whim.bad(failPath(b))

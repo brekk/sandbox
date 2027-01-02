@@ -167,6 +167,8 @@ toImport = (qualDict, k) => where (
   _ => `import ${k} from "${k}"`
 }
 
+export PRELUDE_MODULES_THAT_ALWAYS_LOAD = ["Wish", "IO", "File", "String"]
+
 export _getQualifiedImportsForPreludeModules = (qualifiers) => pipe(
   map(
     pipe(
@@ -175,7 +177,7 @@ export _getQualifiedImportsForPreludeModules = (qualifiers) => pipe(
       foldMap(Fn.identity),
     )
   ),
-  assoc(["Wish", "IO", "File"]),
+  assoc(PRELUDE_MODULES_THAT_ALWAYS_LOAD),
   Set.fromList,
   Set.toList,
   map(toImport(qualifiers)),
