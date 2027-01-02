@@ -154,9 +154,8 @@ export processFlags = (state, flag) => {
 }
 
 desc = "Process stdin with Madlib from the command line"
-SANDO_VERSION = "sandbox@" ++ VERSION
 
-export program = Ensign.Program(SANDO_VERSION, desc, FLAGS)
+export program = Ensign.Program("run", desc, FLAGS)
 
 stop = (state, _) => {
   { showHelp } = programConfig(state)
