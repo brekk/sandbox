@@ -1,5 +1,7 @@
 import type { Flag } from "ensign/Flags"
 
+import type { SandboxRunState } from "@/Cli/Run"
+
 import { Left, Right } from "Either"
 import IO from "IO"
 import {} from "Json"
@@ -38,7 +40,7 @@ alias BaseState = {
   showVersion :: Boolean,
 }
 
-type SandboxState = SandboxNoSubAction(BaseState) | SandboxRun(Run.SandboxRunState)
+type SandboxState = SandboxNoSubAction(BaseState) | SandboxRun(SandboxRunState)
 instance EnsignConfig SandboxState {
   programConfig = where {
     SandboxNoSubAction({ showHelp, useColor }) => ({ showHelp, useColor })
@@ -86,6 +88,7 @@ main = (args) => {
     Log.env.sandbox("config"),
     where {
       Left(b) => Whim.bad(failPath(b))
+      Right(SandboxNoSubAction(conf)) => Whim.bad(failPath(show(conf)))
       Right(SandboxRun(conf)) =>
         Run.sandbox(conf)
     },

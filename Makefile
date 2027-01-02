@@ -5,7 +5,7 @@ EXEC := sandbox
 $(BUILD_DIR)/$(EXEC): $(SRC_DIR)/*.mad
 	mkdir -p $(dir $@)
 	echo "compiling! - sandbox"
-	madlib compile -i src/Cli.mad -t llvm -o $@
+	madlib compile -i src/Cli.mad -t llvm -v --O3 -o $@
 	echo "built! - sandbox"
 
 version.lock: madlib.json
