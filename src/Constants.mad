@@ -1,0 +1,16 @@
+NEWLINE :: String
+NEWLINE = "\n"
+
+export FIELDS = {
+  help: "help",
+  color: "color",
+  version: "version",
+  jsonIn: "jsonIn",
+  jsonOut: "jsonOut",
+  cwd: "cwd",
+  source: "source",
+  madlibJson: "madlibJson",
+  stdin: "stdin",
+  save: "save",
+  expression: "expression",
+}

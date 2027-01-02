@@ -1,0 +1,61 @@
+import type { Maybe } from "Maybe"
+
+import Dict from "Dictionary"
+import {} from "Json"
+import List from "List"
+import { Just, Nothing, fromMaybe } from "Maybe"
+import String from "String"
+
+import {} from "ensign/Config"
+
+programConfigDefault = ({ showHelp, useColor }) => ({ showHelp, useColor })
+
+alias BoxDetails = {
+  sources :: Maybe (List String),
+  expressions :: Maybe (List String),
+  directory :: String,
+  madlibJsonPath :: String,
+  qualified :: Dictionary String String
+}
+alias InputOutput = {
+  json :: {
+      input :: Boolean,
+      output :: Boolean,
+    },
+  stdin :: Boolean,
+}
+
+export alias SandboxRunState = {
+  run :: Boolean,
+  showVersion :: Boolean,
+  timeout :: Integer,
+  box :: BoxDetails,
+  io :: InputOutput,
+  showHelp :: Boolean,
+  useColor :: Boolean
+}
+instance EnsignConfig SandboxRunState {
+  programConfig = programConfigDefault
+}
+DEFAULT_RUN_STATE :: SandboxRunState
+export DEFAULT_RUN_STATE = {
+  run: false,
+  useColor: true,
+  showHelp: false,
+  showVersion: false,
+  timeout: 5000,
+  box: {
+    sources: Nothing,
+    expressions: Nothing,
+    directory: ".",
+    madlibJsonPath: "madlib.json",
+    qualified: Dict.empty,
+  },
+  io: {
+    json: {
+      input: false,
+      output: false,
+    },
+    stdin: false
+  }
+}

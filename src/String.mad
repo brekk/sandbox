@@ -11,3 +11,7 @@ export enquoteAll = pipe(
   map(enquote),
   String.join(`,\n`)
 )
+
+NEWLINE = "\n"
+
+export lined = (a, b) => a ++ NEWLINE ++ b

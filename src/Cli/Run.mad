@@ -1,0 +1,95 @@
+import type { Flag } from "ensign/Flags"
+
+import type { SandboxRunState } from "@/Config"
+
+import { Just } from "Maybe"
+
+import Ensign from "ensign"
+import { FlagBoolean, FlagRaw, FlagString } from "ensign/Declared"
+import { Flag, FlagToggle, InvalidFlag } from "ensign/Flags"
+
+import { DEFAULT_RUN_STATE } from "@/Config"
+import { FIELDS } from "@/Constants"
+import { VERSION } from "@/Version"
+
+export FLAGS = [
+  FlagBoolean(FIELDS.help, ["h"], "This text you're reading!"),
+  FlagBoolean(FIELDS.color, ["K"], "Control whether color is active"),
+  FlagBoolean(FIELDS.version, ["v"], "Print the current version of `sandbox`"),
+  FlagBoolean(FIELDS.jsonIn, ["i"], "Assume JSON input. Might need a schema?"),
+  FlagBoolean(FIELDS.jsonOut, ["o"], "Assume JSON output."),
+  FlagBoolean(FIELDS.stdin, ["s"], "Read from stdin"),
+  FlagString(FIELDS.cwd, ["c"], "Set the current working directory"),
+  FlagString(
+    FIELDS.madlibJson,
+    ["m"],
+    "Set the madlib.json path (default: `./madlib.json`). Relative to `cwd`",
+  ),
+  FlagString(FIELDS.source, ["s"], "Add a source file"),
+  FlagString(
+    FIELDS.save,
+    ["x"],
+    "Instead of processing a sandbox, write it as a concrete file",
+  ),
+  // Needs raw processing or our quotes will get magicked away
+  FlagRaw(
+    FIELDS.expression,
+    ["e"],
+    "Write an expression to evaluate against the environment",
+  ),
+]
+
+captureRunFlags :: SandboxRunState -> Flag -> SandboxRunState
+export captureRunFlags = (state, flag) => {
+  return where (flag) {
+    Flag(k, v) => do {
+      localState = state
+      if (k == FIELDS.cwd) do {
+        localState.box.directory := v
+      } else if (k == FIELDS.madlibJson) do {
+        localState.box.madlibJsonPath := v
+      } else if (k == FIELDS.source) do {
+        srcs = localState.box.sources ?? []
+        localState.box.sources := Just([...srcs, v])
+      } else if (k == FIELDS.expression) do {
+        exps = localState.box.expressions ?? []
+        localState.box.expressions := Just([...exps, v])
+      }
+
+      return localState
+    }
+    FlagToggle(k, v) =>
+      if (k == "help") {
+        // exclusive / short-circuiting
+        { ...state, showHelp: v }
+      } else if (k == "version") {
+        { ...state, showVersion: v }
+      } else do {
+        localState = state
+        if (k == "color") do {
+          localState.useColor := v
+        } else if (k == FIELDS.stdin) do {
+          localState.io.stdin := v
+        } else if (k == "jsonIn") do {
+          localState.io.json.input := v
+        } else if (k == "jsonOut") do {
+          localState.io.json.output := v
+        }
+        return localState
+      }
+
+    InvalidFlag => state
+  }
+}
+
+desc = "Process stdin with Madlib from the command line"
+SANDO_VERSION = "sandbox@" ++ VERSION
+
+export program = Ensign.Program(SANDO_VERSION, desc, FLAGS)
+
+stop = (state, _) => {
+  { showHelp } = programConfig(state)
+  return showHelp
+}
+
+export execute = Ensign.build(program, stop, captureRunFlags, DEFAULT_RUN_STATE)
